@@ -2,12 +2,9 @@ import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import './index.css'
 import App from './App.tsx'
+import { startTheme } from './lib/theme'
 
-// Follow the system theme, including while the page is open.
-const dark = window.matchMedia('(prefers-color-scheme: dark)')
-const applyTheme = () => document.documentElement.classList.toggle('dark', dark.matches)
-applyTheme()
-dark.addEventListener('change', applyTheme)
+startTheme()
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

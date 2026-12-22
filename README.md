@@ -58,6 +58,13 @@ docker compose exec -T db pg_dump -U babelcue babelcue > babelcue.sql
 git pull && docker compose up -d --build     # the schema is updated at startup
 ```
 
+With Podman, add `--force-recreate`. Without it, podman-compose builds the new image but keeps the
+old containers running:
+
+```sh
+git pull && podman-compose -f docker-compose.yml -f compose.podman.yml up -d --build --force-recreate
+```
+
 `POSTGRES_IMAGE=dhi.io/postgres:18-debian13` selects the hardened database image. Choose before the
 first start: the two images store data differently, so switching later needs a dump and restore.
 
