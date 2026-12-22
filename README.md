@@ -1,7 +1,5 @@
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/babelcue-brand/logo-on-dark.svg">
-  <img src="docs/babelcue-brand/logo-on-light.svg" alt="Babelcue" width="320">
-</picture>
+<!-- The icon has its own background, so it suits light and dark themes without a script. -->
+<img src="docs/babelcue-brand/icon.svg" alt="" width="96">
 
 # Babelcue
 
