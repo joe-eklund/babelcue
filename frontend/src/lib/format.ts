@@ -1,5 +1,6 @@
 import type { Override, Status } from './api'
 
+// No amber or orange here: amber is a brand color, not a signal.
 export const STATUS_INFO: Record<Status, { label: string; dot: string; help: string }> = {
   FIXABLE_UNTAGGED: {
     label: 'Fixable', dot: 'bg-sky-500',
@@ -10,11 +11,11 @@ export const STATUS_INFO: Record<Status, { label: string; dot: string; help: str
     help: 'A full text track exists that a forced one could be derived from.',
   },
   MISSING: {
-    label: 'Missing', dot: 'bg-orange-500',
+    label: 'Missing', dot: 'bg-fuchsia-700',
     help: 'There is no subtitle track in the main language.',
   },
   BITMAP_ONLY: {
-    label: 'Image only', dot: 'bg-amber-500',
+    label: 'Image only', dot: 'bg-pink-400',
     help: 'Only image subtitles (PGS or VobSub), none marked as forced.',
   },
   UNKNOWN: {

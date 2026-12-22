@@ -1,5 +1,6 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { BrowserRouter, Link, NavLink, Outlet, Route, Routes } from 'react-router'
+import { Logo } from '@/components/logo'
 import { FilePage } from '@/pages/file'
 import { OverviewPage } from '@/pages/overview'
 import { SettingsPage } from '@/pages/settings'
@@ -12,7 +13,7 @@ function Layout() {
   return (
     <div className="mx-auto max-w-6xl px-4 pb-16 sm:px-6">
       <header className="mb-6 flex flex-wrap items-center gap-x-8 gap-y-2 border-b py-4">
-        <Link to="/" className="text-lg font-semibold">Babelcue</Link>
+        <Link to="/" aria-label="Babelcue home" className="rounded-md"><Logo /></Link>
         <nav aria-label="Main" className="flex gap-5 text-sm">
           {PAGES.map(([to, name]) => (
             <NavLink

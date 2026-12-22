@@ -1,3 +1,8 @@
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/babelcue-brand/logo-on-dark.svg">
+  <img src="docs/babelcue-brand/logo-on-light.svg" alt="Babelcue" width="320">
+</picture>
+
 # Babelcue
 
 Babelcue scans a video library, finds files that lack forced subtitles, and shows them in a

@@ -1,4 +1,4 @@
-import { RefreshCw } from 'lucide-react'
+import { RefreshCw, TriangleAlert } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { isBusy, useOverview, useScan, useStartScan } from '@/lib/api'
 import { dateTime, number } from '@/lib/format'
@@ -65,7 +65,8 @@ export function ScanPanel() {
       {start.error && <p role="alert" className="text-sm text-destructive">Could not start a scan: {start.error.message}</p>}
       {!!last?.warnings.length && (
         <details className="text-sm">
-          <summary className="cursor-pointer text-amber-700 dark:text-amber-400">
+          <summary className="cursor-pointer font-medium">
+            <TriangleAlert aria-hidden className="mr-1.5 inline size-4 align-text-bottom" />
             {last.warnings.length} {last.warnings.length === 1 ? 'warning' : 'warnings'} from the last scan
           </summary>
           <ul className="mt-2 grid gap-1 pl-4 break-all text-muted-foreground">

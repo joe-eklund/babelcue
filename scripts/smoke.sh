@@ -45,6 +45,18 @@ PY
 "$@" up -d
 wait_for "the api" curl -sf "$url/healthz"
 curl -sf "$url/" | grep -q '<title>Babelcue</title>'
+while read -r file type; do
+  got=$(curl -sf -o "$work/file" -w '%{content_type}' "$url/$file")
+  [ "$got" = "$type" ] || { echo "$file was served as $got, not $type" >&2; exit 1; }
+  cmp "$work/file" "frontend/public/$file"
+done <<'FILES'
+favicon.svg image/svg+xml
+favicon.ico image/x-icon
+apple-touch-icon.png image/png
+icon-192.png image/png
+icon-512.png image/png
+site.webmanifest application/manifest+json
+FILES
 curl -sf -X POST "$url/api/scan" >/dev/null
 counts='"BITMAP_ONLY":1,"UNKNOWN":0,"DERIVABLE":1,"FIXABLE_UNTAGGED":0,"NOT_APPLICABLE":0,"OK_TAGGED":1'
 finished() { curl -sf "$url/api/overview" | grep -qF "$counts"; }

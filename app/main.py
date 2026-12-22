@@ -14,6 +14,14 @@ from app import db
 from app.api.routes import router
 from app.config import get_settings
 
+# Set here because the minimal runtime image has no system MIME table.
+MEDIA_TYPES = {
+    ".webmanifest": "application/manifest+json",
+    ".svg": "image/svg+xml",
+    ".ico": "image/x-icon",
+    ".png": "image/png",
+}
+
 
 @asynccontextmanager
 async def lifespan(_: FastAPI):
@@ -39,8 +47,18 @@ def create_app() -> FastAPI:
     if (static / "index.html").is_file():
         app.mount("/assets", StaticFiles(directory=static / "assets"), name="assets")
 
+        # Icons and the manifest, which browsers expect at the root. Listed once at
+        # startup, so a request can never name any other file.
+        root_files = {p.name: p for p in static.iterdir() if p.is_file() and p.name != "index.html"}
+
         @app.get("/{path:path}", include_in_schema=False)
         def page(path: str):
+            if path in root_files:
+                file = root_files[path]
+                return FileResponse(
+                    file, media_type=MEDIA_TYPES.get(file.suffix),
+                    headers={"Cache-Control": "public, max-age=3600"},
+                )
             if path == "api" or path.startswith("api/"):
                 raise HTTPException(404)
             # Every other path is a client-side route.
