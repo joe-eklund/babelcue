@@ -42,6 +42,13 @@ def test_brand_files_are_exact_copies():
         p for folder in ("frontend/public", "frontend/src/assets/brand")
         for p in (REPO / folder).iterdir() if p.name != "site.webmanifest"
     ]
-    assert {p.name for p in copies} == {p.name for p in BRAND.iterdir() if p.name[0] != "."}
+    originals = {p.name for p in BRAND.iterdir() if p.name[0] != "."} - {"logo-on-navy.svg"}
+    assert {p.name for p in copies} == originals
     for copy in copies:
         assert copy.read_bytes() == (BRAND / copy.name).read_bytes(), copy.name
+
+
+def test_readme_logo_is_the_dark_logo_on_a_panel():
+    original = (BRAND / "logo-on-dark.svg").read_text()
+    shapes = original[original.index("<g ") : original.index("</svg>")]
+    assert shapes in (BRAND / "logo-on-navy.svg").read_text()

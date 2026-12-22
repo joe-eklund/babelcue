@@ -1,7 +1,5 @@
-<!-- The icon has its own background, so it suits light and dark themes without a script. -->
-<img src="docs/babelcue-brand/icon.svg" alt="" width="96">
-
-# Babelcue
+<!-- This logo has its own background, so it suits light and dark themes without a script. -->
+<img src="docs/babelcue-brand/logo-on-navy.svg" alt="Babelcue" width="320">
 
 Babelcue scans a video library, finds files that lack forced subtitles, and shows them in a
 dashboard. It never changes your media: the folder is mounted read-only.
