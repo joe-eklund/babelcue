@@ -1,0 +1,72 @@
+name: CI
+on:
+  push:
+    branches: [master]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    services:
+      postgres:
+        image: docker.io/library/postgres:18
+        env:
+          POSTGRES_PASSWORD: test
+        ports: ["55432:5432"]
+        options: >-
+          --health-cmd "pg_isready -h 127.0.0.1" --health-interval 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg
+      - run: uv sync --frozen
+      - run: uv run ruff check .
+      - run: uv run pytest -n 4
+      - run: uv run pytest -m scale -n 0 -s
+
+  frontend:
+    runs-on: ubuntu-24.04
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run build
+
+  # Builds the image and starts the whole stack. Pulling the base images needs the
+  # repository secrets DOCKERHUB_USERNAME and DOCKERHUB_TOKEN (a free account will do).
+  # Pull requests from forks do not get secrets, so this is skipped for them.
+  stack:
+    if: github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { engine: docker, runner: ubuntu-24.04 }
+          - { engine: docker, runner: ubuntu-24.04-arm }
+          - { engine: podman, runner: ubuntu-24.04 }
+    name: stack (${{ matrix.engine }}, ${{ matrix.runner }})
+    runs-on: ${{ matrix.runner }}
+    env:
+      DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
+      DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg
+      - run: uv sync --frozen
+      - run: echo "$DOCKERHUB_TOKEN" | ${{ matrix.engine }} login dhi.io -u "$DOCKERHUB_USERNAME" --password-stdin
+      - if: matrix.engine == 'docker'
+        run: scripts/smoke.sh docker compose
+      - if: matrix.engine == 'podman'
+        run: |
+          uv tool install podman-compose==1.6.0
+          scripts/smoke.sh podman-compose -f docker-compose.yml -f compose.podman.yml

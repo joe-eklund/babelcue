@@ -1,1 +1,107 @@
-# bablecue
+# Babelcue
+
+Babelcue scans a video library, finds files that lack forced subtitles, and shows them in a
+dashboard. It never changes your media: the folder is mounted read-only.
+
+This is Phase 1: scanning, classification and the dashboard. It does not yet analyse audio or
+write subtitle files.
+
+## Install
+
+You need Docker with Compose, or rootless Podman (4.4 or later) with `podman-compose` (1.6 or later).
+
+The base images come from Docker Hardened Images, so building needs a free Docker account:
+
+```sh
+docker login dhi.io      # or: podman login dhi.io
+cp .env.example .env     # then set POSTGRES_PASSWORD, MEDIA_DIR, PUID and PGID
+```
+
+Start it with Docker:
+
+```sh
+docker compose up -d --build
+```
+
+Or with rootless Podman:
+
+```sh
+podman-compose -f docker-compose.yml -f compose.podman.yml up -d --build
+```
+
+Open <http://localhost:8080> and press **Scan library**.
+
+### On a server
+
+- Build on the machine that runs it. An image built on an Apple Silicon Mac is arm64 and does not
+  run on an amd64 server.
+- The dashboard listens on `127.0.0.1` only. **It has no login**, so anyone who can reach it can see
+  your file names and change decisions. Set `BIND_ADDR=0.0.0.0` only on a network you trust, or put
+  a reverse proxy with authentication in front.
+- With rootless Podman, run `loginctl enable-linger $USER` so the containers keep running after you
+  log out, and `systemctl --user enable podman-restart.service` to start them after a reboot.
+- For NFS or SMB, set `STORAGE_PROFILE=network`. Keep the database volume on a local disk.
+- For several libraries, mount their common parent and list the folders in `MEDIA_PATHS`, such as
+  `/media/movies,/media/tv`.
+
+### Back up and update
+
+The database holds your decisions; everything else can be scanned again.
+
+```sh
+docker compose exec -T db pg_dump -U babelcue babelcue > babelcue.sql
+git pull && docker compose up -d --build     # the schema is updated at startup
+```
+
+`POSTGRES_IMAGE=dhi.io/postgres:18-debian13` selects the hardened database image. Choose before the
+first start: the two images store data differently, so switching later needs a dump and restore.
+
+## What the statuses mean
+
+| Status | Meaning |
+| --- | --- |
+| Fixable | A text track looks forced (by its title, or under 15% of the largest track) but is not marked |
+| Derivable | A full text track exists that a forced one could be made from |
+| Missing | No subtitles in the main audio language |
+| Image only | Only PGS or VobSub subtitles, none marked as forced |
+| Unknown | The main audio language is not labelled |
+| Error | The file could not be read |
+| OK | A forced subtitle in the main language exists |
+| Not applicable | You said that it needs none |
+
+Good to know:
+
+- Subtitle files next to a video count too if they share its name: `Movie (2010).en.forced.srt`.
+  They need a language code. Files in subfolders such as `Subs/` are not looked at.
+- Titles come from folder and file names. `Show/Season 01/Show S01E02.mkv` and `Movie (2010).mkv`
+  work best; anything else is listed as "Unsorted", grouped by folder.
+- A file is read again only when it or its sidecar files change. If a library folder is empty or
+  unreadable, its files are kept, because that is what an unmounted share looks like.
+- Symbolic links to folders are not followed.
+- With several filters on, the numbers beside the filter options can count a series whose matching
+  properties belong to different episodes. The list itself is exact.
+
+All settings are described in [.env.example](.env.example).
+
+## Develop
+
+Needs [uv](https://docs.astral.sh/uv/), Node 24, ffmpeg, and a throwaway PostgreSQL:
+
+```sh
+podman run -d --name babelcue-test-db -p 127.0.0.1:55432:5432 -e POSTGRES_PASSWORD=test \
+  --tmpfs /var/lib/postgresql docker.io/library/postgres:18
+
+uv sync
+uv run pytest -n 6                 # unit and integration tests
+uv run pytest -m scale -n 0 -s     # response times with 100,000 files
+uv run ruff check .
+cd frontend && npm ci && npm run dev   # proxies /api to localhost:8080
+
+scripts/smoke.sh docker compose    # the whole stack, with either engine
+scripts/smoke.sh podman-compose -f docker-compose.yml -f compose.podman.yml
+```
+
+After changing `app/models.py`, create a migration with
+`DATABASE_URL=… uv run alembic revision --autogenerate -m "what changed"`.
+
+CI needs the repository secrets `DOCKERHUB_USERNAME` and `DOCKERHUB_TOKEN` to pull the base images.

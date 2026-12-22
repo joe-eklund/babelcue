@@ -1,0 +1,184 @@
+"""Forced-subtitle classification (plan section 7). Pure functions, no I/O."""
+
+import re
+from collections.abc import Sequence
+from dataclasses import dataclass, field
+
+# Bump when the rules change, so workers recompute stored classifications.
+LOGIC_VERSION = 1
+
+FORCED_TITLE = re.compile(r"forced|foreign|signs", re.IGNORECASE)
+
+
+@dataclass(frozen=True)
+class Audio:
+    index: int
+    language: str | None  # normalized
+    is_default: bool = False
+
+
+@dataclass(frozen=True)
+class Subtitle:
+    label: str  # how reasons refer to the track, e.g. "Track #3"
+    language: str | None  # normalized
+    format_kind: str  # text, bitmap
+    codec: str | None = None
+    title: str | None = None
+    is_forced: bool = False
+    frame_count: int | None = None
+    byte_count: int | None = None
+
+
+@dataclass(frozen=True)
+class Thresholds:
+    max_ratio: float = 0.15
+    min_frames: int = 3
+    min_bytes: int = 100
+
+
+@dataclass
+class Result:
+    status: str
+    main_language: str | None = None
+    language_source: str | None = None
+    matched: int | None = None  # index into the subtitle list
+    reasons: list[str] = field(default_factory=list)
+    needs_packet_count: bool = False
+
+
+def main_language(audio: Sequence[Audio]) -> tuple[str | None, str | None, str]:
+    """Return (language, source, reason)."""
+    if not audio:
+        return None, None, "The file has no audio tracks."
+    default = next((a for a in audio if a.is_default), None)
+    if default and default.language:
+        reason = f"Main language is '{default.language}', from default audio track"
+        return default.language, "default_flag", f"{reason} #{default.index}."
+    usable = next((a for a in audio if a.language), None)
+    why = "the default audio track has no language" if default else "no default audio track"
+    if usable:
+        return (
+            usable.language,
+            "heuristic",
+            f"Main language is '{usable.language}', from audio track #{usable.index} ({why}).",
+        )
+    return None, None, "No audio track has a usable language tag."
+
+
+def _events(track: Subtitle) -> float | None:
+    """Comparable event count. PGS stores a 'show' and a 'clear' packet per event."""
+    if track.frame_count is None:
+        return None
+    is_pgs = track.codec == "hdmv_pgs_subtitle"
+    return track.frame_count / 2 if is_pgs else track.frame_count
+
+
+def _small_reason(track: Subtitle, others: Sequence[Subtitle], t: Thresholds) -> str | None:
+    """Why the track is small enough to look forced, or None."""
+    frames = _events(track)
+    other_frames = [f for o in others if (f := _events(o)) is not None]
+    if frames is not None and other_frames:
+        largest = max(other_frames)
+        if frames >= t.min_frames and frames < largest * t.max_ratio:
+            return (
+                f"has {frames:.0f} events, {frames / largest:.0%} of the largest "
+                f"track ({largest:.0f})"
+            )
+        return None  # Frame counts are the better signal; don't second-guess with bytes.
+    # Bytes are only comparable within one format.
+    other_bytes = [o.byte_count for o in others if o.codec == track.codec and o.byte_count]
+    if track.byte_count is not None and other_bytes:
+        largest = max(other_bytes)
+        if track.byte_count >= t.min_bytes and track.byte_count < largest * t.max_ratio:
+            return (
+                f"is {track.byte_count} bytes, {track.byte_count / largest:.0%} of the "
+                f"largest {track.codec} track ({largest})"
+            )
+    return None
+
+
+def _can_compare(track: Subtitle, others: Sequence[Subtitle]) -> bool:
+    if track.frame_count is not None and any(o.frame_count is not None for o in others):
+        return True
+    return track.byte_count is not None and any(
+        o.byte_count and o.codec == track.codec for o in others
+    )
+
+
+def classify(
+    audio: Sequence[Audio],
+    subtitles: Sequence[Subtitle],
+    thresholds: Thresholds | None = None,
+    language_override: str | None = None,
+) -> Result:
+    t = thresholds or Thresholds()
+    if language_override:
+        lang, source = language_override, "override"
+        why = f"Main language was set to '{lang}' by hand."
+    else:
+        lang, source, why = main_language(audio)
+    result = Result("UNKNOWN", lang, source, reasons=[why])
+    if lang is None:
+        return result
+
+    unlabelled = [s.label for s in subtitles if s.language is None]
+    if unlabelled:
+        result.reasons.append(
+            f"Ignored {', '.join(unlabelled)}: the subtitle language is not labelled."
+        )
+
+    mine = [(i, s) for i, s in enumerate(subtitles) if s.language == lang]
+
+    for i, sub in mine:
+        if sub.is_forced:
+            result.status, result.matched = "OK_TAGGED", i
+            result.reasons.append(f"{sub.label} is a '{lang}' subtitle marked as forced.")
+            return result
+
+    texts = [(i, s) for i, s in mine if s.format_kind == "text"]
+    bitmaps = [(i, s) for i, s in mine if s.format_kind == "bitmap"]
+
+    for i, sub in texts:
+        if sub.title and (found := FORCED_TITLE.search(sub.title)):
+            result.status, result.matched = "FIXABLE_UNTAGGED", i
+            result.reasons.append(
+                f"{sub.label} is not marked as forced, but its title "
+                f"\"{sub.title}\" contains \"{found[0].lower()}\"."
+            )
+            return result
+    for i, sub in texts:
+        others = [s for j, s in mine if j != i]
+        if small := _small_reason(sub, others, t):
+            result.status, result.matched = "FIXABLE_UNTAGGED", i
+            result.reasons.append(f"{sub.label} is not marked as forced, but it {small}.")
+            return result
+
+    if texts:
+        result.status, result.matched = "DERIVABLE", texts[0][0]
+        result.reasons.append(
+            f"No forced '{lang}' subtitle, but {texts[0][1].label} is a full text track "
+            "that one could be derived from."
+        )
+        # Size could still reveal a forced track, but nothing here has usable statistics.
+        result.needs_packet_count = len(mine) > 1 and any(
+            not _can_compare(s, [o for j, o in mine if j != i]) for i, s in texts
+        )
+        if result.needs_packet_count:
+            result.reasons.append(
+                "Some tracks have no size statistics, so a small forced track may be "
+                "hidden among them."
+            )
+        return result
+
+    if bitmaps:
+        result.status = "BITMAP_ONLY"
+        labels = ", ".join(s.label for _, s in bitmaps)
+        result.reasons.append(
+            f"The only '{lang}' subtitles are images ({labels}) and none is marked as "
+            "forced. Unsupported for generation."
+        )
+        return result
+
+    result.status = "MISSING"
+    result.reasons.append(f"There is no '{lang}' subtitle track.")
+    return result

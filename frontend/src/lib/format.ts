@@ -1,0 +1,95 @@
+import type { Override, Status } from './api'
+
+export const STATUS_INFO: Record<Status, { label: string; dot: string; help: string }> = {
+  FIXABLE_UNTAGGED: {
+    label: 'Fixable', dot: 'bg-sky-500',
+    help: 'A track that looks forced exists, but is not marked as forced.',
+  },
+  DERIVABLE: {
+    label: 'Derivable', dot: 'bg-violet-500',
+    help: 'A full text track exists that a forced one could be derived from.',
+  },
+  MISSING: {
+    label: 'Missing', dot: 'bg-orange-500',
+    help: 'There is no subtitle track in the main language.',
+  },
+  BITMAP_ONLY: {
+    label: 'Image only', dot: 'bg-amber-500',
+    help: 'Only image subtitles (PGS or VobSub), none marked as forced.',
+  },
+  UNKNOWN: {
+    label: 'Unknown', dot: 'bg-slate-400',
+    help: 'The main audio language could not be determined.',
+  },
+  ERROR: { label: 'Error', dot: 'bg-red-600', help: 'The file could not be read.' },
+  OK_TAGGED: {
+    label: 'OK', dot: 'bg-emerald-600',
+    help: 'A forced subtitle in the main language exists.',
+  },
+  NOT_APPLICABLE: {
+    label: 'Not applicable', dot: 'bg-slate-300 dark:bg-slate-600',
+    help: 'Marked as not needing forced subtitles.',
+  },
+}
+
+export const FORMAT_NAMES: Record<string, string> = {
+  subrip: 'SRT', ass: 'ASS', ssa: 'SSA', mov_text: 'MP4 text', webvtt: 'WebVTT',
+  hdmv_pgs_subtitle: 'PGS', dvd_subtitle: 'VobSub', dvb_subtitle: 'DVB',
+}
+export const formatName = (codec: string) => FORMAT_NAMES[codec] ?? codec
+
+const names = new Intl.DisplayNames(['en'], { type: 'language', fallback: 'code' })
+export function languageName(code: string | null): string {
+  if (!code) return 'Unlabelled'
+  try {
+    return names.of(code) ?? code
+  } catch {
+    return code
+  }
+}
+
+export const KIND_NAMES: Record<string, string> = {
+  movie: 'Movie', series: 'Series', unknown: 'Unsorted',
+}
+
+export const number = (n: number) => n.toLocaleString('en')
+
+export function bytes(n: number): string {
+  const units = ['B', 'KB', 'MB', 'GB', 'TB']
+  let i = 0
+  while (n >= 1000 && i < units.length - 1) {
+    n /= 1000
+    i += 1
+  }
+  return `${n.toFixed(i && n < 100 ? 1 : 0)} ${units[i]}`
+}
+
+export function duration(seconds: number): string {
+  const h = Math.floor(seconds / 3600)
+  const m = Math.floor((seconds % 3600) / 60)
+  return h ? `${h} h ${m} min` : m ? `${m} min` : `${Math.round(seconds)} s`
+}
+
+export const dateTime = (iso: string) =>
+  new Date(iso).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })
+
+export const episodeCode = (season: number | null, episode: number | null) =>
+  episode === null
+    ? null
+    : `S${String(season ?? 0).padStart(2, '0')}E${String(episode).padStart(2, '0')}`
+
+export const fileName = (path: string) => path.slice(path.lastIndexOf('/') + 1)
+
+export function describeOverride(o: Override): string {
+  const scope = o.title_id ? 'Whole title: ' : ''
+  switch (o.action) {
+    case 'dismiss':
+      return `${scope}dismissed`
+    case 'not_applicable':
+      return `${scope}marked not applicable`
+    case 'force_status':
+      return `${scope}status set to ${STATUS_INFO[o.value as Status].label}`
+    case 'set_language':
+      return `${scope}main language set to ${languageName(o.value)}`
+  }
+}

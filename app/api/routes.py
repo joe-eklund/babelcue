@@ -1,0 +1,272 @@
+"""JSON API under /api."""
+
+import csv
+import io
+from collections.abc import Iterator
+from typing import Annotated, Literal
+
+from fastapi import APIRouter, Depends, HTTPException, Query, Response
+from fastapi.responses import StreamingResponse
+from pydantic import BaseModel, Field, model_validator
+from sqlalchemy import delete, select, text
+from sqlalchemy.dialects.postgresql import insert
+from sqlalchemy.orm import Session
+
+from app import db
+from app.api import query
+from app.api.query import SORTS, Filters
+from app.classify.languages import normalize
+from app.classify.store import classify_file, refresh_files
+from app.config import Settings, get_settings
+from app.jobs.queue import PRIORITY_USER, PROBE, SCAN, JobQueue
+from app.models import (
+    STATUSES,
+    AudioTrack,
+    Classification,
+    Job,
+    MediaFile,
+    Override,
+    ScanRun,
+    SubtitleTrack,
+    Title,
+)
+
+router = APIRouter(prefix="/api")
+
+
+def get_session() -> Iterator[Session]:
+    with db.session() as s:
+        yield s
+
+
+Db = Annotated[Session, Depends(get_session)]
+Conf = Annotated[Settings, Depends(get_settings)]
+FilterArgs = Annotated[Filters, Depends()]
+
+
+def _columns(row, *skip: str) -> dict:
+    return {
+        c.name: getattr(row, c.name) for c in row.__table__.columns
+        if c.name not in ("search", *skip)
+    }
+
+
+@router.get("/overview")
+def overview(s: Db):
+    sums = ", ".join(f"coalesce(sum(n_{x.lower()}), 0) AS {x}" for x in STATUSES)
+    row = s.execute(text(f"""
+        SELECT {sums}, count(*) AS titles, coalesce(sum(file_count), 0) AS files,
+            coalesce(sum(pending_count), 0) AS pending,
+            coalesce(sum(dismissed_count), 0) AS dismissed
+        FROM title_rollup
+    """)).mappings().one()
+    counts = {k.upper(): int(v) for k, v in row.items()}
+    return {
+        "statuses": {x: counts[x] for x in STATUSES},
+        **{k: counts[k.upper()] for k in ("titles", "files", "pending", "dismissed")},
+    }
+
+
+@router.get("/titles")
+def titles(
+    s: Db, f: FilterArgs,
+    sort: Literal[*SORTS] = "name",
+    desc: bool = False,
+    page: Annotated[int, Query(ge=1, le=100_000)] = 1,
+    page_size: Annotated[int, Query(ge=1, le=200)] = 50,
+):
+    return query.list_titles(s, f, sort, desc, page, page_size)
+
+
+@router.get("/facets")
+def facets(s: Db, f: FilterArgs):
+    return query.facets(s, f)
+
+
+@router.get("/titles/{title_id}/files")
+def title_files(title_id: int, s: Db, f: FilterArgs):
+    title = s.get(Title, title_id)
+    if title is None:
+        raise HTTPException(404, "No such title")
+    overrides = s.scalars(select(Override).where(Override.title_id == title_id))
+    return {
+        "title": _columns(title),
+        "overrides": [_columns(o) for o in overrides],
+        "files": query.title_files(s, title_id, f),
+    }
+
+
+@router.get("/files/{file_id}")
+def file_detail(file_id: int, s: Db):
+    media = s.get(MediaFile, file_id)
+    if media is None:
+        raise HTTPException(404, "No such file")
+    classification = s.get(Classification, file_id)
+    tracks = {
+        "audio": select(AudioTrack).where(AudioTrack.file_id == file_id)
+        .order_by(AudioTrack.index),
+        "subtitles": select(SubtitleTrack).where(SubtitleTrack.file_id == file_id)
+        .order_by(SubtitleTrack.source, SubtitleTrack.index, SubtitleTrack.path),
+        "overrides": select(Override).where(
+            (Override.file_id == file_id) | (Override.title_id == media.title_id)
+        ).order_by(Override.created_at),
+        "history": select(Job).where(Job.file_id == file_id).order_by(Job.id.desc()).limit(20),
+    }
+    return {
+        "file": _columns(media),
+        "title": _columns(s.get(Title, media.title_id)),
+        "classification": _columns(classification) if classification else None,
+        **{name: [_columns(r) for r in s.scalars(q)] for name, q in tracks.items()},
+    }
+
+
+@router.post("/files/{file_id}/probe", status_code=202)
+def probe_again(file_id: int, s: Db):
+    media = s.get(MediaFile, file_id)
+    if media is None or media.missing_since is not None:
+        raise HTTPException(404, "No such file")
+    JobQueue().enqueue(s, PROBE, [file_id], PRIORITY_USER, "requested by user")
+    s.commit()
+    return {"queued": True}
+
+
+class NewOverride(BaseModel):
+    title_id: int | None = None
+    file_id: int | None = None
+    action: Literal["dismiss", "not_applicable", "force_status", "set_language"]
+    value: str | None = None
+    reason: str | None = Field(None, max_length=500)
+
+    @model_validator(mode="after")
+    def _check(self):
+        if (self.title_id is None) == (self.file_id is None):
+            raise ValueError("give either title_id or file_id")
+        if self.action == "force_status":
+            if self.value not in STATUSES:
+                raise ValueError(f"value must be one of {', '.join(STATUSES)}")
+        elif self.action == "set_language":
+            self.value = normalize(self.value)
+            if self.value is None:
+                raise ValueError("value must be a language code such as 'en'")
+        else:
+            self.value = None
+        if self.reason:
+            self.reason = self.reason.replace("\x00", "").strip() or None
+        return self
+
+
+def _apply_override(s: Session, conf: Settings, override: Override, action: str) -> None:
+    if override.file_id is not None:
+        ids = [override.file_id]
+    else:
+        ids = s.scalars(
+            select(MediaFile.id).where(MediaFile.title_id == override.title_id)
+            .order_by(MediaFile.id)
+        ).all()
+    if action == "set_language":
+        probed = s.scalars(
+            select(Classification.file_id).where(Classification.file_id.in_(ids))
+            .order_by(Classification.file_id)
+        ).all()
+        for file_id in probed:
+            classify_file(s, conf, file_id)
+    refresh_files(s, ids)
+
+
+@router.post("/overrides", status_code=201)
+def create_override(body: NewOverride, s: Db, conf: Conf):
+    model, target = (Title, body.title_id) if body.title_id is not None else (
+        MediaFile, body.file_id)
+    if s.get(model, target) is None:
+        raise HTTPException(404, "No such title or file")
+    same_target = (
+        Override.title_id == body.title_id if body.title_id is not None
+        else Override.file_id == body.file_id
+    )
+    # "Not applicable" and a forced status both set the status: the newest replaces the other.
+    if body.action in ("not_applicable", "force_status"):
+        s.execute(delete(Override).where(
+            same_target, Override.action.in_(["not_applicable", "force_status"])
+        ))
+    row = s.scalars(
+        insert(Override).values(**body.model_dump())
+        .on_conflict_do_update(
+            constraint="uq_override_target_action",
+            set_={"value": body.value, "reason": body.reason, "created_at": text("now()")},
+        ).returning(Override)
+    ).one()
+    saved = _columns(row)
+    _apply_override(s, conf, row, body.action)
+    s.commit()
+    return saved
+
+
+@router.delete("/overrides/{override_id}", status_code=204)
+def delete_override(override_id: int, s: Db, conf: Conf):
+    row = s.get(Override, override_id)
+    if row is None:
+        raise HTTPException(404, "No such override")
+    target = Override(title_id=row.title_id, file_id=row.file_id)
+    action = row.action
+    s.delete(row)
+    s.flush()
+    _apply_override(s, conf, target, action)
+    s.commit()
+    return Response(status_code=204)
+
+
+@router.post("/scan", status_code=202)
+def start_scan(s: Db):
+    added = JobQueue().enqueue(s, SCAN, priority=PRIORITY_USER, reason="requested by user")
+    s.commit()
+    return {"queued": bool(added)}
+
+
+@router.get("/scan")
+def scan_status(s: Db):
+    last = s.scalar(select(ScanRun).order_by(ScanRun.id.desc()).limit(1))
+    jobs = s.execute(text(
+        "SELECT type, count(*) FROM job WHERE state IN ('queued', 'running') GROUP BY type"
+    ))
+    workers = s.execute(text("""
+        SELECT hostname, started_at, seen_at, seen_at > now() - interval '60 seconds' AS alive
+        FROM worker_heartbeat ORDER BY seen_at DESC LIMIT 10
+    """)).mappings()
+    return {
+        "last": _columns(last) if last else None,
+        "open_jobs": {type_: n for type_, n in jobs},
+        "workers": [dict(w) for w in workers],
+    }
+
+
+@router.get("/settings")
+def settings(conf: Conf):
+    return conf.public_view()
+
+
+def _cell(value):
+    """Spreadsheets run cells that start like a formula; a quote disarms them."""
+    if isinstance(value, str) and value[:1] in ("=", "+", "-", "@", "\t", "\r"):
+        return "'" + value
+    return value
+
+
+@router.get("/export.csv")
+def export(f: FilterArgs):
+    def lines():
+        with db.session() as s:
+            rows = query.export_rows(s, f)
+            buffer = io.StringIO()
+            writer = csv.writer(buffer)
+            writer.writerow(rows.keys())
+            for chunk in rows.partitions():
+                writer.writerows([_cell(v) for v in row] for row in chunk)
+                yield buffer.getvalue()
+                buffer.seek(0)
+                buffer.truncate()
+            yield buffer.getvalue()
+
+    return StreamingResponse(
+        lines(), media_type="text/csv; charset=utf-8",
+        headers={"Content-Disposition": 'attachment; filename="babelcue.csv"'},
+    )

@@ -1,0 +1,219 @@
+import csv
+import io
+
+import pytest
+from sqlalchemy import text
+
+from app import db
+from app.classify.store import refresh_files
+from tests.test_scan import check_rollups
+
+# path, status, language, container, formats, title
+FILES = [
+    ("/m/tv/Show/S01E01.mkv", "DERIVABLE", "en", "mkv", ["subrip"], 1),
+    ("/m/tv/Show/S01E02.mkv", "OK_TAGGED", "ja", "mkv", ["hdmv_pgs_subtitle"], 1),
+    ("/m/tv/Show/S02E01.mkv", "OK_TAGGED", "en", "mkv", ["subrip"], 1),
+    ("/m/film/Alpha_One (2001).mkv", "MISSING", "en", "mkv", [], 2),
+    ("/m/film/=Beta (2002).mp4", "FIXABLE_UNTAGGED", "fr", "mp4", ["mov_text"], 3),
+    ("/m/film/Gamma (2003).mkv", "UNKNOWN", None, "mkv", ["subrip"], 4),
+    ("/m/film/Delta 100% (2004).mkv", "OK_TAGGED", "en", "mkv", ["subrip"], 5),
+]
+
+
+@pytest.fixture
+def data(s):
+    for i, (name, kind) in enumerate([
+        ("Show", "series"), ("Alpha One", "movie"), ("=Beta", "movie"), ("Gamma", "movie"),
+        ("Delta 100%", "movie"),
+    ]):
+        s.execute(text("INSERT INTO title (key, kind, name, sort_name) VALUES (:k, :d, :n, :k)"),
+                  {"k": f"k{i}", "d": kind, "n": name})
+    for path, status, language, container, formats, title in FILES:
+        season = int(path[path.index("/S0") + 2:][:2]) if "/S0" in path else None
+        file_id = s.scalar(text("""
+            INSERT INTO media_file (path, root, size, mtime_ns, kind, guessed_title, title_id,
+                container, sub_formats, has_pgs, scan_state, season)
+            VALUES (:p, :r, 1, 1, 'movie', 'x', :t, :c, :f, :pgs, 'done', :s) RETURNING id
+        """), {"p": path, "r": "/".join(path.split("/")[:3]), "t": title, "c": container,
+               "f": formats, "pgs": "hdmv_pgs_subtitle" in formats, "s": season})
+        s.execute(text("""
+            INSERT INTO classification (file_id, status, main_audio_language, reasons,
+                rules_version) VALUES (:i, :s, :l, '["why", "because"]', 'x')
+        """), {"i": file_id, "s": status, "l": language})
+    refresh_files(s, range(1, len(FILES) + 1))
+    s.commit()
+
+
+def names(client, **params):
+    reply = client.get("/api/titles", params=params)
+    assert reply.status_code == 200, reply.text
+    body = reply.json()
+    assert body["total"] == len(body["items"])
+    return [t["name"] for t in body["items"]]
+
+
+@pytest.mark.parametrize(("params", "expected"), [
+    ({}, ["Show", "Alpha One", "=Beta"]),
+    ({"view": "all"}, ["Show", "Alpha One", "=Beta", "Gamma", "Delta 100%"]),
+    ({"status": ["UNKNOWN", "MISSING"]}, ["Alpha One", "Gamma"]),
+    ({"view": "all", "kind": "series"}, ["Show"]),
+    ({"view": "all", "language": "ja"}, ["Show"]),
+    ({"view": "all", "root": "/m/tv"}, ["Show"]),
+    ({"view": "all", "container": "mp4"}, ["=Beta"]),
+    ({"view": "all", "format": "hdmv_pgs_subtitle"}, ["Show"]),
+    ({"view": "all", "has_pgs": True}, ["Show"]),
+    ({"view": "all", "has_pgs": False}, ["Show", "Alpha One", "=Beta", "Gamma", "Delta 100%"]),
+    # The derivable episode is English and has no PGS; the Japanese one does.
+    ({"status": "DERIVABLE", "language": "ja"}, []),
+    ({"status": "DERIVABLE", "has_pgs": True}, []),
+    ({"status": "OK_TAGGED", "language": "ja", "has_pgs": True}, ["Show"]),
+    ({"view": "all", "q": "alpha one"}, ["Alpha One"]),
+    ({"view": "all", "q": "2001 alph"}, ["Alpha One"]),
+    ({"view": "all", "q": "s01e02"}, ["Show"]),
+    ({"view": "all", "q": "100%"}, ["Delta 100%"]),
+    ({"view": "all", "q": "'; DROP TABLE title; --"}, []),
+    ({"view": "all", "q": "!!! & | :*"}, []),
+    ({"view": "all", "sort": "attention", "desc": True, "q": "a"},
+     ["Alpha One", "=Beta", "Gamma", "Delta 100%"]),
+])
+def test_filters(client, data, params, expected):
+    assert names(client, **params) == expected
+
+
+@pytest.mark.parametrize("sort", ["name", "year", "files", "attention", "worst", "added"])
+def test_sorts(client, data, sort):
+    assert len(names(client, view="all", sort=sort)) == 5
+    assert len(names(client, view="all", sort=sort, desc=True)) == 5
+
+
+def test_paging(client, data):
+    def page(n):
+        return client.get("/api/titles", params={"view": "all", "page": n, "page_size": 2}).json()
+
+    assert [len(page(n)["items"]) for n in (1, 2, 3, 4)] == [2, 2, 1, 0]
+    assert {page(n)["total"] for n in (1, 3, 4)} == {5}
+    assert client.get("/api/titles", params={"page_size": 5000}).status_code == 422
+
+
+def test_facets_leave_out_their_own_filter(client, data):
+    body = client.get("/api/facets", params={"view": "all", "container": "mp4"}).json()
+    assert {x["value"]: x["count"] for x in body["container"]} == {"mkv": 4, "mp4": 1}
+    assert body["language"] == [{"value": "fr", "count": 1}]
+    assert body["status"] == [{"value": "FIXABLE_UNTAGGED", "count": 1}]
+
+
+def test_overview_and_details(client, data):
+    body = client.get("/api/overview").json()
+    assert body["statuses"]["OK_TAGGED"] == 3
+    assert (body["titles"], body["files"], body["dismissed"]) == (5, 7, 0)
+    show = client.get("/api/titles/1/files", params={"view": "all"}).json()
+    assert [f["season"] for f in show["files"]] == [1, 1, 2]
+    assert len(client.get("/api/titles/1/files").json()["files"]) == 1
+    detail = client.get("/api/files/1").json()
+    assert detail["classification"]["reasons"] == ["why", "because"]
+    assert "search" not in detail["file"]
+    for path in ("/api/files/99", "/api/titles/99/files", "/api/nope"):
+        assert client.get(path).status_code == 404
+
+
+def override(client, **body):
+    reply = client.post("/api/overrides", json=body)
+    assert reply.status_code == 201, reply.text
+    return reply.json()["id"]
+
+
+def test_dismiss_title_and_undo(client, data, s):
+    key = override(client, title_id=2, action="dismiss", reason="don't care")
+    assert "Alpha One" not in names(client)
+    assert names(client, view="dismissed") == ["Alpha One"]
+    assert "Alpha One" in names(client, view="all")
+    body = client.get("/api/overview").json()
+    assert (body["dismissed"], body["statuses"]["MISSING"]) == (1, 0)
+    assert client.get("/api/files/4").json()["file"]["status"] == "MISSING"
+    check_rollups(s)
+    assert client.delete(f"/api/overrides/{key}").status_code == 204
+    assert "Alpha One" in names(client)
+    check_rollups(s)
+
+
+def test_status_overrides_replace_each_other_and_file_beats_title(client, data, s):
+    def status(n):
+        return client.get(f"/api/files/{n}").json()["file"]["status"]
+
+    override(client, title_id=1, action="not_applicable")
+    assert status(1) == status(2) == "NOT_APPLICABLE"
+    mine = override(client, file_id=1, action="force_status", value="MISSING")
+    assert (status(1), status(2)) == ("MISSING", "NOT_APPLICABLE")
+    override(client, title_id=1, action="force_status", value="ERROR")
+    assert (status(1), status(2)) == ("MISSING", "ERROR")
+    client.delete(f"/api/overrides/{mine}")
+    assert status(1) == "ERROR"
+    check_rollups(s)
+
+
+def test_set_language_reclassifies(client, data, s):
+    s.execute(text("""INSERT INTO subtitle_track (file_id, source, "index", codec, format_kind,
+        language, is_default, is_forced, stats_source)
+        VALUES (6, 'embedded', 2, 'subrip', 'text', 'ja', false, false, 'none')"""))
+    s.commit()
+    key = override(client, file_id=6, action="set_language", value="jpn")
+    detail = client.get("/api/files/6").json()
+    assert (detail["file"]["status"], detail["file"]["main_language"]) == ("DERIVABLE", "ja")
+    client.delete(f"/api/overrides/{key}")
+    assert client.get("/api/files/6").json()["file"]["status"] == "UNKNOWN"
+
+
+@pytest.mark.parametrize("body", [
+    {"action": "dismiss"}, {"action": "dismiss", "file_id": 1, "title_id": 1},
+    {"action": "force_status", "file_id": 1, "value": "NOPE"},
+    {"action": "set_language", "file_id": 1, "value": "und"}, {"action": "x", "file_id": 1},
+])
+def test_bad_overrides(client, data, body):
+    assert client.post("/api/overrides", json=body).status_code == 422
+
+
+def test_csv_export_follows_the_filters(client, data):
+    reply = client.get("/api/export.csv", params={"status": ["DERIVABLE", "FIXABLE_UNTAGGED"]})
+    rows = list(csv.DictReader(io.StringIO(reply.text)))
+    assert [r["path"] for r in rows] == [FILES[0][0], FILES[4][0]]
+    assert rows[1]["title"] == "'=Beta"  # not a formula
+    assert rows[0]["reasons"] == "why because"
+
+
+def test_scan_health_and_settings(client, data):
+    assert client.get("/healthz").json()["database"] == "ok"
+    assert client.post("/api/scan").json() == {"queued": True}
+    assert client.post("/api/scan").json() == {"queued": False}
+    assert client.get("/api/scan").json()["open_jobs"] == {"SCAN": 1}
+    assert client.post("/api/files/1/probe").status_code == 202
+    assert ":test@" not in client.get("/api/settings").text
+
+
+def test_healthz_reports_a_lost_database(client, monkeypatch):
+    def gone():
+        raise ConnectionError
+
+    monkeypatch.setattr(db, "session", gone)
+    assert client.get("/healthz").status_code == 503
+
+
+def test_overrides_survive_a_rescan(client, s, library, make_worker):
+    from app.jobs.queue import PROBE, SCAN
+
+    path = library.video("Film (2001).mkv")
+    worker = make_worker()
+
+    def rescan():
+        client.post("/api/scan")
+        worker.run_one([SCAN])
+        worker.run_one([PROBE])
+
+    rescan()
+    override(client, file_id=1, action="dismiss")
+    override(client, file_id=1, action="not_applicable")
+    import os
+    os.utime(path, ns=(7, 7))
+    rescan()
+    media = client.get("/api/files/1").json()["file"]
+    assert (media["mtime_ns"], media["status"], media["dismissed"]) == (7, "NOT_APPLICABLE", True)
+    check_rollups(s)

@@ -1,0 +1,48 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { BrowserRouter, Link, NavLink, Outlet, Route, Routes } from 'react-router'
+import { FilePage } from '@/pages/file'
+import { OverviewPage } from '@/pages/overview'
+import { SettingsPage } from '@/pages/settings'
+import { TitlesPage } from '@/pages/titles'
+
+const client = new QueryClient({ defaultOptions: { queries: { retry: 1, staleTime: 1000 } } })
+const PAGES = [['/', 'Overview'], ['/titles', 'Titles'], ['/settings', 'Settings']]
+
+function Layout() {
+  return (
+    <div className="mx-auto max-w-6xl px-4 pb-16 sm:px-6">
+      <header className="mb-6 flex flex-wrap items-center gap-x-8 gap-y-2 border-b py-4">
+        <Link to="/" className="text-lg font-semibold">Babelcue</Link>
+        <nav aria-label="Main" className="flex gap-5 text-sm">
+          {PAGES.map(([to, name]) => (
+            <NavLink
+              key={to} to={to} end={to === '/'}
+              className="text-muted-foreground hover:text-foreground aria-[current=page]:font-medium aria-[current=page]:text-foreground"
+            >
+              {name}
+            </NavLink>
+          ))}
+        </nav>
+      </header>
+      <main><Outlet /></main>
+    </div>
+  )
+}
+
+export default function App() {
+  return (
+    <QueryClientProvider client={client}>
+      <BrowserRouter>
+        <Routes>
+          <Route element={<Layout />}>
+            <Route index element={<OverviewPage />} />
+            <Route path="titles" element={<TitlesPage />} />
+            <Route path="files/:id" element={<FilePage />} />
+            <Route path="settings" element={<SettingsPage />} />
+            <Route path="*" element={<p>This page does not exist. <Link to="/" className="underline">Go to the overview</Link></p>} />
+          </Route>
+        </Routes>
+      </BrowserRouter>
+    </QueryClientProvider>
+  )
+}
