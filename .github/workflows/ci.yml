@@ -90,6 +90,8 @@ jobs:
         run: scripts/image_tags.sh "$GITHUB_REF" >> "$GITHUB_OUTPUT"
 
   # Each platform is built on its own hardware and uploaded without a tag.
+  # Docker Scout needs the SBOM and full provenance to apply Docker's own findings about the
+  # base image: https://docs.docker.com/dhi/how-to/scan/#build-child-images-with-provenance-attestations
   image:
     needs: [tags, test, frontend, stack]
     strategy:
@@ -122,6 +124,8 @@ jobs:
             --label org.opencontainers.image.source="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
             --label org.opencontainers.image.version="$VERSION" \
             --label org.opencontainers.image.revision="$GITHUB_SHA" \
+            --provenance=mode=max \
+            --sbom=true \
             --metadata-file "$RUNNER_TEMP/build.json" \
             --output "type=image,name=$IMAGE,push-by-digest=true,name-canonical=true,push=true"
           digest=$(jq -er '."containerimage.digest"' "$RUNNER_TEMP/build.json")
