@@ -2,7 +2,7 @@
 # Base images are pinned by multi-arch digest (amd64 and arm64).
 # Pulling from dhi.io needs a free Docker account: podman login dhi.io
 
-FROM dhi.io/node:24-debian13-dev@sha256:86653876ce08bb6f8eddffe49e7aff005d9802c04b2f2b0474abf3ee7d1e97c8 AS frontend
+FROM dhi.io/node:24-debian13-dev@sha256:c6bba161984656c70d0e436ac398f5edbcf950b7a23b6636bf99453bd28062be AS frontend
 WORKDIR /build
 COPY frontend/package.json frontend/package-lock.json ./
 RUN npm ci --no-audit --no-fund
@@ -11,9 +11,9 @@ RUN npm run build
 
 FROM ghcr.io/astral-sh/uv:0.9@sha256:538e0b39736e7feae937a65983e49d2ab75e1559d35041f9878b7b7e51de91e4 AS uv
 
-FROM docker.io/mwader/static-ffmpeg:8.0@sha256:415a41fa3167b890b9703d20bd0f00bf1e9dab8a4b6c27fef1445b2bf5f1ab4a AS ffmpeg
+FROM docker.io/mwader/static-ffmpeg:9.1-1@sha256:52d9dd0ea1d6521e6205634f27bb187860b1c5a4bb8f7f1279aded27184ae138 AS ffmpeg
 
-FROM dhi.io/python:3.14-debian13-dev@sha256:a01cac474f8cdba56e133a214029c56f764311d920bf8b8770b8d550e1010c8a AS python
+FROM dhi.io/python:3.14-debian13-dev@sha256:2d7d46645faf564051fb39c5cdff3b190157895c284e49b6f3ebe9af031d36eb AS python
 COPY --from=uv /uv /usr/local/bin/uv
 WORKDIR /srv
 COPY pyproject.toml uv.lock ./
@@ -22,7 +22,7 @@ COPY app/ app/
 RUN python3 -m compileall -q app
 
 # No shell and no package manager from here on: commands use the exec form.
-FROM dhi.io/python:3.14-debian13@sha256:619226f2c67077ed3c3eb7d1b99bb1eca74e6f21d7c9fc038c783b52c3b76c9d
+FROM dhi.io/python:3.14-debian13@sha256:bf4416bd7ce36caca8adbcca7d0f1266e908da7d12f9418dd5048b2af7162833
 WORKDIR /srv
 ENV PATH=/srv/.venv/bin:/usr/local/bin:/usr/bin:/bin \
     PYTHONUNBUFFERED=1 \
