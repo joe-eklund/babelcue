@@ -144,6 +144,7 @@ def _typed(sql: str):
 
 def list_titles(s: Session, f: Filters, sort: str, desc: bool, page: int, size: int):
     direction = "DESC" if desc else "ASC"
+    order = f"sort_value {direction} NULLS LAST, sort_name, id"
     where = f.title_where()
     counts = ", ".join(f"'{x}', r.n_{x.lower()}" for x in STATUSES)
     sql = f"""
@@ -151,9 +152,7 @@ def list_titles(s: Session, f: Filters, sort: str, desc: bool, page: int, size: 
             SELECT t.id, {SORTS[sort]} AS sort_value, t.sort_name
             FROM title t JOIN title_rollup r ON r.title_id = t.id WHERE {where}
         ), page AS (
-            SELECT *, row_number() OVER (
-                ORDER BY sort_value {direction} NULLS LAST, sort_name, id) AS position
-            FROM hits ORDER BY position LIMIT :size OFFSET :offset
+            SELECT * FROM hits ORDER BY {order} LIMIT :size OFFSET :offset
         )
         SELECT (SELECT count(*) FROM hits) AS total, t.id, t.kind, t.name, t.year,
             r.file_count, r.pending_count, r.dismissed_count, r.attention_count,
@@ -162,7 +161,7 @@ def list_titles(s: Session, f: Filters, sort: str, desc: bool, page: int, size: 
             (SELECT min(m.id) FROM media_file m WHERE m.title_id = t.id
                 AND m.missing_since IS NULL AND r.file_count = 1) AS single_file_id
         FROM page JOIN title t ON t.id = page.id JOIN title_rollup r ON r.title_id = t.id
-        ORDER BY page.position
+        ORDER BY page.sort_value {direction} NULLS LAST, page.sort_name, page.id
     """
     params = f.used(sql, {"size": size, "offset": (page - 1) * size})
     rows = [dict(row) for row in s.execute(_typed(sql), params).mappings()]
@@ -180,7 +179,9 @@ def list_titles(s: Session, f: Filters, sort: str, desc: bool, page: int, size: 
 def facets(s: Session, f: Filters) -> dict[str, list[dict]]:
     """Title counts per value. Each facet ignores its own filter, so that other values
     stay selectable. With combined filters a series may be counted for a value that
-    only another of its episodes has."""
+    only another of its episodes has.
+
+    Titles that look alike are grouped first, because every facet reads them all."""
     conditions = f.rollup_conditions()
     base = f.search_condition() or "true"
     flags = {n: f"ok_{n}" for n in conditions}
@@ -193,19 +194,21 @@ def facets(s: Session, f: Filters) -> dict[str, list[dict]]:
     arrays = {"status": status_column, "language": "languages", "root": "roots",
               "container": "containers", "format": "formats"}
     parts = [
-        f"SELECT '{name}' AS facet, v AS value, count(*) AS n "
+        f"SELECT '{name}' AS facet, v AS value, sum(titles)::int AS n "
         f"FROM base, unnest({column}) AS v WHERE {others(name)} GROUP BY v"
         for name, column in arrays.items()
     ]
     parts += [
-        f"SELECT '{name}', {column}::text, count(*) FROM base WHERE {others(name)} GROUP BY 2"
+        f"SELECT '{name}', {column}::text, sum(titles)::int "
+        f"FROM base WHERE {others(name)} GROUP BY 2"
         for name, column in (("kind", "kind"), ("has_pgs", "has_pgs"))
     ]
     sql = f"""
         WITH base AS MATERIALIZED (
             SELECT t.kind, r.statuses, r.all_statuses, r.languages, r.roots, r.containers,
-                r.formats, r.has_pgs{selected}
+                r.formats, r.has_pgs{selected}, count(*) AS titles
             FROM title t JOIN title_rollup r ON r.title_id = t.id WHERE {base}
+            GROUP BY {", ".join(str(i + 1) for i in range(8 + len(conditions)))}
         ) {" UNION ALL ".join(parts)} ORDER BY facet, n DESC, value
     """
     result: dict[str, list[dict]] = {n: [] for n in (*arrays, "kind", "has_pgs")}
