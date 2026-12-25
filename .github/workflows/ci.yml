@@ -46,6 +46,16 @@ jobs:
       - run: npm run lint
       - run: npm run build
 
+  # Fails when a pull request adds a package version with a known vulnerability.
+  dependency-review:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/dependency-review-action@v5
+        with:
+          fail-on-severity: moderate
+
   # Builds the image and starts the whole stack. Pulling the base images needs the
   # repository secrets DOCKERHUB_USERNAME and DOCKERHUB_TOKEN (a free account will do).
   # Pull requests from forks do not get secrets, so this is skipped for them.
