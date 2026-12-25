@@ -1,0 +1,74 @@
+# Works with Docker as is. With rootless Podman, add compose.podman.yml (see README).
+name: babelcue
+
+x-app: &app
+  image: ${BABELCUE_IMAGE:-localhost/babelcue:latest}
+  build:
+    context: .
+  user: "${PUID:-1000}:${PGID:-1000}"
+  restart: unless-stopped
+  cap_drop: [ALL]
+  depends_on:
+    db:
+      condition: service_healthy
+
+x-environment: &environment
+  DATABASE_URL: ${DATABASE_URL:-postgresql://${POSTGRES_USER:-babelcue}:${POSTGRES_PASSWORD:?set it in .env}@db:5432/${POSTGRES_DB:-babelcue}}
+  MEDIA_PATHS: ${MEDIA_PATHS:-/media}
+  VIDEO_EXTENSIONS: ${VIDEO_EXTENSIONS:-mkv,mp4,m4v,mov,avi,webm,ts,m2ts,wmv,mpg,mpeg}
+  STORAGE_PROFILE: ${STORAGE_PROFILE:-local}
+  PROBE_CONCURRENCY: ${PROBE_CONCURRENCY:-}
+  PROBE_TIMEOUT_SECONDS: ${PROBE_TIMEOUT_SECONDS:-}
+  SCAN_INTERVAL_MINUTES: ${SCAN_INTERVAL_MINUTES:-0}
+  COUNT_PACKETS_ENABLED: ${COUNT_PACKETS_ENABLED:-true}
+  FORCED_MAX_RATIO: ${FORCED_MAX_RATIO:-0.15}
+  FORCED_MIN_FRAMES: ${FORCED_MIN_FRAMES:-3}
+  FORCED_MIN_BYTES: ${FORCED_MIN_BYTES:-100}
+
+services:
+  db:
+    image: ${POSTGRES_IMAGE:-docker.io/library/postgres:18}
+    restart: unless-stopped
+    shm_size: 256mb
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-babelcue}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set it in .env}
+      POSTGRES_DB: ${POSTGRES_DB:-babelcue}
+    volumes:
+      # PostgreSQL 18 images keep data in a versioned folder below this path.
+      - pgdata:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "${POSTGRES_USER:-babelcue}", "-d", "${POSTGRES_DB:-babelcue}"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 10s
+
+  api:
+    <<: *app
+    command: ["python", "-m", "app.main"]
+    environment: *environment
+    ports:
+      - "${BIND_ADDR:-127.0.0.1}:${PORT:-8080}:8000"
+    healthcheck:
+      test: ["CMD", "python", "-m", "app.healthcheck"]
+      interval: 15s
+      timeout: 5s
+      retries: 4
+      start_period: 30s
+
+  worker:
+    <<: *app
+    command: ["python", "-m", "app.worker"]
+    environment: *environment
+    volumes:
+      - ${MEDIA_DIR:?set it in .env}:/media:ro
+    healthcheck:
+      test: ["CMD", "python", "-m", "app.worker", "--check"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 60s
+
+volumes:
+  pgdata:

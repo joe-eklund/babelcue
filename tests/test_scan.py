@@ -1,0 +1,360 @@
+"""Scanner, queue and worker against real files, ffprobe and PostgreSQL."""
+
+import os
+import threading
+
+import pytest
+from sqlalchemy import func, select, text
+
+from app import db
+from app.classify.store import ROLLUP_SELECT
+from app.config import Settings
+from app.jobs.queue import COUNT_PACKETS, PROBE, RECLASSIFY, SCAN, JobQueue, LostLease
+from app.models import Job, MediaFile, ScanRun, SubtitleTrack
+from app.probe import ffprobe
+from app.scanner import scan as scan_module
+from app.scanner.scan import Interrupted, Scanner
+from tests.media import Sub, srt
+
+
+def scan(worker):
+    with db.session() as s:
+        worker.queue.enqueue(s, SCAN)
+        s.commit()
+    assert worker.run_one([SCAN])
+
+
+def drain(worker, types=(PROBE,)):
+    done = 0
+    while worker.run_one(list(types)):
+        done += 1
+    return done
+
+
+def statuses(s):
+    s.rollback()
+    return {
+        os.path.basename(p): st
+        for p, st in s.execute(
+            select(MediaFile.path, MediaFile.status).where(MediaFile.missing_since.is_(None))
+        )
+    }
+
+
+def check_rollups(s):
+    """Incrementally kept rollups must equal a full recount."""
+    s.rollback()
+    fresh = {r["title_id"]: dict(r) for r in s.execute(
+        text(ROLLUP_SELECT), {"everything": True, "ids": None}).mappings()}
+    stored = {r["title_id"]: dict(r) for r in s.execute(
+        text("SELECT * FROM title_rollup")).mappings()}
+    assert stored == fresh
+
+
+def test_real_files_end_to_end(s, library, make_worker):
+    lib = library
+    lib.video("Tagged (2001).mkv", subs=[Sub(), Sub(events=4, forced=True)])
+    lib.video("Titled (2001).mkv", subs=[Sub(), Sub(title="English Forced")])
+    lib.video("Small (2001).mkv", subs=[Sub(events=70), Sub(events=4)])
+    lib.video("Full (2001).mkv", subs=[Sub(codec="ass")])
+    lib.video("Images (2001).mkv", subs=[Sub(codec="pgs")])
+    lib.video("ForcedImages (2001).mkv", subs=[Sub(codec="pgs", forced=True)])
+    lib.video("None (2001).mkv")
+    lib.video("Other (2001).mkv", subs=[Sub(language="fre")])
+    lib.video("NoLang (2001).mkv", audio=(None,), subs=[Sub()])
+    lib.video("Second (2001).mkv", audio=("jpn", "eng"), default_audio=1, subs=[Sub()])
+    lib.video("Mp4 (2001).mp4", subs=[Sub(codec="mov_text")])
+    lib.text("Broken (2001).mkv", "this is not a video")
+    lib.video("Side (2001).mkv")
+    lib.text("Side (2001).en.forced.srt", srt(5))
+    lib.video("SideFull (2001).mkv")
+    lib.text("SideFull (2001).en.srt", srt(50))
+    lib.video("-v 'quote\" $(x) (2001).mkv", subs=[Sub()])
+    lib.text(".hidden.mkv", "x")
+    worker = make_worker()
+    scan(worker)
+    assert drain(worker) == 16 - 1
+    assert statuses(s) == {
+        "Tagged (2001).mkv": "OK_TAGGED", "Titled (2001).mkv": "FIXABLE_UNTAGGED",
+        "Small (2001).mkv": "FIXABLE_UNTAGGED", "Full (2001).mkv": "DERIVABLE",
+        "Images (2001).mkv": "BITMAP_ONLY", "ForcedImages (2001).mkv": "OK_TAGGED",
+        "None (2001).mkv": "MISSING", "Other (2001).mkv": "MISSING",
+        "NoLang (2001).mkv": "UNKNOWN", "Second (2001).mkv": "DERIVABLE",
+        "Mp4 (2001).mp4": "DERIVABLE", "Broken (2001).mkv": "ERROR",
+        "Side (2001).mkv": "OK_TAGGED", "SideFull (2001).mkv": "DERIVABLE",
+        "-v 'quote\" $(x) (2001).mkv": "DERIVABLE",
+    }
+    broken = s.scalar(select(MediaFile).where(MediaFile.status == "ERROR"))
+    assert "ffprobe failed" in broken.error
+    check_rollups(s)
+
+
+def test_packet_count_finds_a_small_track(s, library, make_worker):
+    library.video("A (2001).mkv", subs=[Sub(events=70), Sub(events=4)], statistics=False)
+    library.video("B (2001).mkv", subs=[Sub()], statistics=False)
+    worker = make_worker()
+    scan(worker)
+    drain(worker)
+    assert set(statuses(s).values()) == {"DERIVABLE"}
+    assert drain(worker, [COUNT_PACKETS]) == 1  # B has nothing to compare
+    assert statuses(s)["A (2001).mkv"] == "FIXABLE_UNTAGGED"
+    counts = s.execute(select(SubtitleTrack.frame_count, SubtitleTrack.stats_source)
+                       .where(SubtitleTrack.stats_source == "packet_count")).all()
+    assert sorted(c for c, _ in counts) == [4, 70]
+    check_rollups(s)
+
+
+def test_rescan_only_probes_changes(s, library, make_worker):
+    a = library.video("A (2001).mkv")
+    library.video("B (2001).mkv")
+    worker = make_worker()
+    scan(worker)
+    assert drain(worker) == 2
+    scan(worker)
+    assert drain(worker) == 0
+
+    os.utime(a, ns=(1, 1))
+    scan(worker)
+    assert drain(worker) == 1
+
+    sidecar = library.text("B (2001).en.forced.srt", srt(4))
+    scan(worker)
+    assert drain(worker) == 1
+    assert statuses(s)["B (2001).mkv"] == "OK_TAGGED"
+    sidecar.unlink()
+    scan(worker)
+    assert drain(worker) == 1
+    assert statuses(s)["B (2001).mkv"] == "MISSING"
+    run = s.scalar(select(ScanRun).order_by(ScanRun.id.desc()).limit(1))
+    assert (run.state, run.files_seen, run.files_new, run.files_changed) == ("done", 2, 0, 1)
+
+
+def test_empty_root_marks_nothing_missing(s, library, make_worker):
+    a = library.text("A (2001).mkv", "x")
+    b = library.text("sub/B (2001).mkv", "x")
+    worker = make_worker()
+    scan(worker)
+    hidden = library.root.rename(library.root.with_name("elsewhere"))
+    scan(worker)  # root gone
+    assert len(statuses(s)) == 2
+    (library.root / "sub").mkdir(parents=True)
+    scan(worker)  # root there, but without a single video
+    assert len(statuses(s)) == 2
+    run = s.scalar(select(ScanRun).order_by(ScanRun.id.desc()).limit(1))
+    assert "2 known files were kept" in run.warnings[-1]
+
+    (library.root / "sub").rmdir()
+    library.root.rmdir()
+    hidden.rename(library.root)
+    b.unlink()
+    scan(worker)  # a normal scan does notice deletions
+    assert set(statuses(s)) == {a.name}
+    check_rollups(s)
+
+
+@pytest.mark.skipif(os.geteuid() == 0, reason="root can read everything")
+def test_unreadable_folder_protects_its_files(s, library, make_worker):
+    library.text("A (2001).mkv", "x")
+    locked = library.text("locked/B (2001).mkv", "x").parent
+    gone = library.text("C (2001).mkv", "x")
+    worker = make_worker()
+    scan(worker)
+    gone.unlink()
+    locked.chmod(0)
+    try:
+        scan(worker)
+    finally:
+        locked.chmod(0o755)
+    assert set(statuses(s)) == {"A (2001).mkv", "B (2001).mkv"}
+
+
+def test_deleted_file_returns_with_its_result(s, library, make_worker):
+    library.video("A (2001).mkv")
+    b = library.video("B (2001).mkv")
+    worker = make_worker()
+    scan(worker)
+    drain(worker)
+    aside = b.rename(library.root.parent / "b")
+    scan(worker)
+    assert set(statuses(s)) == {"A (2001).mkv"}
+    aside.rename(b)
+    scan(worker)
+    assert drain(worker) == 0
+    assert statuses(s)["B (2001).mkv"] == "MISSING"
+    check_rollups(s)
+
+
+def test_interrupted_scan_resumes_without_redoing_probes(s, library, make_worker, monkeypatch):
+    for i in range(6):
+        library.text(f"M{i} (2001).mkv", "x")
+    monkeypatch.setattr(scan_module, "BATCH", 2)
+    worker = make_worker()
+    calls = iter([False, False, True])
+    scanner = Scanner(db.session, worker.settings, worker.queue, lambda: next(calls))
+    with pytest.raises(Interrupted):
+        scanner.run()
+    assert drain(worker) == 4
+    scan(worker)
+    assert drain(worker) == 2
+    s.rollback()
+    assert s.scalar(select(func.count()).select_from(Job).where(Job.type == PROBE)) == 6
+
+
+def test_file_changed_during_probe_is_probed_again(s, library, make_worker, monkeypatch):
+    path = library.video("A (2001).mkv")
+    worker = make_worker()
+    scan(worker)
+    real = ffprobe.probe
+
+    def slow_probe(settings, name):
+        data = real(settings, name)
+        monkeypatch.setattr(ffprobe, "probe", real)
+        os.utime(path, ns=(5, 5))
+        scan(worker)
+        return data
+
+    monkeypatch.setattr(ffprobe, "probe", slow_probe)
+    assert drain(worker) == 2
+    s.rollback()
+    row = s.scalar(select(MediaFile))
+    assert (row.mtime_ns, row.scan_state) == (5, "done")
+
+
+def test_changed_thresholds_reclassify_without_probing(s, library, make_worker):
+    library.video("A (2001).mkv", subs=[Sub(events=70), Sub(events=20)])
+    worker = make_worker()
+    scan(worker)
+    drain(worker)
+    assert statuses(s)["A (2001).mkv"] == "DERIVABLE"
+    worker = make_worker(forced_max_ratio=0.5)
+    worker._queue_reclassify()
+    assert drain(worker, [RECLASSIFY]) == 1
+    assert statuses(s)["A (2001).mkv"] == "FIXABLE_UNTAGGED"
+    worker._queue_reclassify()
+    assert drain(worker, [RECLASSIFY]) == 0
+
+
+@pytest.mark.parametrize("profile", ["local", "network"])
+def test_transient_errors(s, library, make_worker, monkeypatch, profile):
+    library.video("A (2001).mkv")
+    worker = make_worker(storage_profile=profile)
+    scan(worker)
+    real = ffprobe.probe
+
+    def broken(*_):
+        raise OSError(ffprobe.errno.EIO, "Input/output error")
+
+    monkeypatch.setattr(ffprobe, "probe", broken)
+    assert drain(worker) == 1
+    monkeypatch.setattr(ffprobe, "probe", real)
+    s.rollback()
+    job = s.scalar(select(Job).where(Job.type == PROBE))
+    if profile == "network":  # waits for its backoff
+        assert (job.state, statuses(s)["A (2001).mkv"]) == ("queued", None)
+        return
+    assert (job.state, statuses(s)["A (2001).mkv"]) == ("failed", "ERROR")
+    scan(worker)  # storage trouble is not the file's fault, so a rescan tries again
+    assert drain(worker) == 1
+    assert statuses(s)["A (2001).mkv"] == "MISSING"
+
+
+# Queue
+
+
+def add_files(s, n):
+    s.execute(text("INSERT INTO title (key, kind, name, sort_name) VALUES ('t','movie','T','t')"))
+    s.execute(text("""
+        INSERT INTO media_file (path, root, size, mtime_ns, kind, guessed_title, title_id)
+        SELECT '/m/' || g, '/m', 1, 1, 'movie', 'T', 1 FROM generate_series(1, :n) g"""), {"n": n})
+    s.commit()
+    return list(range(1, n + 1))
+
+
+def test_concurrent_claims_never_overlap(s):
+    ids, queue, claimed = add_files(s, 200), JobQueue(), []
+    queue.enqueue(s, PROBE, ids)
+    s.commit()
+
+    def work(name):
+        with db.session() as own:
+            while claim := queue.claim(own, PROBE, name):
+                claimed.append(claim.file_id)
+
+    threads = [threading.Thread(target=work, args=(f"w{i}",)) for i in range(8)]
+    [t.start() for t in threads]
+    [t.join() for t in threads]
+    assert sorted(claimed) == ids
+
+
+def test_one_open_job_per_file_and_priority_upgrade(s):
+    ids, queue = add_files(s, 2), JobQueue()
+    assert queue.enqueue(s, PROBE, ids) == 2
+    assert queue.enqueue(s, PROBE, ids) == 0
+    queue.enqueue(s, PROBE, [2], priority=10)
+    s.commit()
+    assert queue.claim(s, PROBE, "w").file_id == 2
+    assert queue.enqueue(s, SCAN) == 1
+    assert queue.enqueue(s, SCAN) == 0
+
+
+def test_expired_lease_is_requeued_and_old_owner_is_refused(s):
+    add_files(s, 1)
+    queue = JobQueue(max_attempts=2)
+    queue.enqueue(s, PROBE, [1])
+    old = queue.claim(s, PROBE, "dead")
+    assert queue.recover_expired(s) == []
+    assert queue.claim(s, PROBE, "alive") is None
+
+    def expire():
+        s.execute(text("UPDATE job SET lease_expires_at = now() - interval '1 s'"))
+        return queue.recover_expired(s)
+
+    assert expire() == []
+    new = queue.claim(s, PROBE, "alive")
+    assert new.attempts == 2
+    with pytest.raises(LostLease):
+        queue.complete(s, old)
+    assert expire() == [(PROBE, 1)]  # given up after max_attempts
+
+
+def test_job_that_kills_workers_becomes_an_error(s, library, make_worker):
+    library.video("A (2001).mkv")
+    worker = make_worker(job_max_attempts=1)
+    scan(worker)
+    worker.queue.claim(s, PROBE, "dead")
+    s.execute(text("UPDATE job SET lease_expires_at = now() - interval '1 s' "
+                   "WHERE state = 'running'"))
+    s.commit()
+    worker.maintain()
+    assert statuses(s)["A (2001).mkv"] == "ERROR"
+    check_rollups(s)
+
+
+def test_parallel_probes_of_one_series_keep_the_rollup_right(s, library, make_worker):
+    for i in range(24):
+        library.text(f"Show/Season 1/Show S01E{i:02d}.mkv", "broken")
+    worker = make_worker()
+    scan(worker)
+    threads = [threading.Thread(target=drain, args=(worker,)) for _ in range(8)]
+    [t.start() for t in threads]
+    [t.join() for t in threads]
+    s.rollback()
+    row = s.execute(text("SELECT file_count, pending_count, n_error FROM title_rollup")).one()
+    assert tuple(row) == (24, 0, 24)
+    check_rollups(s)
+
+
+def test_periodic_scan(s, make_worker):
+    worker = make_worker(scan_interval_minutes=5)
+    worker.maintain()
+    assert drain(worker, [SCAN]) == 1
+    worker.maintain()
+    assert drain(worker, [SCAN]) == 0
+    s.execute(text("UPDATE scan_run SET started_at = now() - interval '6 min'"))
+    s.commit()
+    worker.maintain()
+    assert drain(worker, [SCAN]) == 1
+
+
+def test_settings_defaults_off():
+    assert Settings().scan_interval_minutes == 0

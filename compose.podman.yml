@@ -1,0 +1,13 @@
+# Rootless Podman: podman-compose -f docker-compose.yml -f compose.podman.yml up -d
+x-podman:
+  in_pod: false # a shared pod conflicts with userns_mode
+
+services:
+  api:
+    userns_mode: keep-id
+  worker:
+    userns_mode: keep-id # the container user is you, with your access to the media
+    security_opt:
+      - label=disable # on SELinux hosts, read the media without relabelling it
+    # If you can only read the media through a supplementary group, also add:
+    # group_add: [keep-groups]

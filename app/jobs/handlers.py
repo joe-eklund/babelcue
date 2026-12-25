@@ -1,0 +1,197 @@
+"""What each job type does. Slow work happens outside any transaction."""
+
+import os
+from collections.abc import Callable
+from dataclasses import asdict
+from itertools import batched
+
+from sqlalchemy import delete, func, select, update
+from sqlalchemy.orm import Session
+
+from app.classify.store import classify_file, lock_files, refresh_files, set_error
+from app.config import Settings
+from app.jobs.queue import (
+    COUNT_PACKETS,
+    PRIORITY_LOW,
+    PROBE,
+    RECLASSIFY,
+    SCAN,
+    Claim,
+    JobQueue,
+)
+from app.models import AudioTrack, Classification, MediaFile, SubtitleTrack
+from app.probe import ffprobe
+from app.probe.ffprobe import ProbeError
+from app.probe.parser import PGS_CODECS, ProbeResult, parse, parse_packet_counts
+from app.scanner.scan import Interrupted, Scanner
+from app.scanner.sidecars import add_statistics, describe
+from app.scanner.walker import sidecars_of
+
+
+class Handlers:
+    def __init__(
+        self, new_session: Callable[[], Session], settings: Settings, queue: JobQueue,
+        should_stop: Callable[[], bool] = lambda: False,
+    ):
+        self.new_session = new_session
+        self.settings = settings
+        self.queue = queue
+        self.should_stop = should_stop
+
+    def timeout(self, claim: Claim) -> float | None:
+        """After this long the lease is no longer renewed (a hung mount, say)."""
+        return {
+            PROBE: self.settings.effective_probe_timeout + 120.0,
+            COUNT_PACKETS: self.settings.count_packets_timeout_seconds + 120.0,
+        }.get(claim.type)
+
+    def run(self, claim: Claim) -> None:
+        {
+            SCAN: self.scan, PROBE: self.probe,
+            COUNT_PACKETS: self.count_packets, RECLASSIFY: self.reclassify,
+        }[claim.type](claim)
+
+    def scan(self, claim: Claim) -> None:
+        Scanner(self.new_session, self.settings, self.queue, self.should_stop).run()
+        self._complete(claim)
+
+    def _complete(self, claim: Claim) -> None:
+        with self.new_session() as s:
+            self.queue.complete(s, claim)
+            s.commit()
+
+    # PROBE
+
+    def probe(self, claim: Claim) -> None:
+        with self.new_session() as s:
+            media = s.get(MediaFile, claim.file_id)
+        if media is None or media.missing_since is not None:
+            return self._complete(claim)
+        before = (media.size, media.mtime_ns, media.sidecar_sig)
+        try:
+            actual, result = self._read(media.path)
+        except ProbeError as exc:
+            return self._probe_failed(claim, exc)
+
+        with self.new_session() as s:
+            self.queue.complete(s, claim)
+            lock_files(s, [media.id])
+            current = s.execute(
+                select(MediaFile.size, MediaFile.mtime_ns, MediaFile.sidecar_sig)
+                .where(MediaFile.id == media.id)
+            ).one()
+            # A scan may have seen a newer version of the file while ffprobe ran.
+            stale = tuple(current) not in (before, actual)
+            self._save(s, media.id, None if stale else actual, result)
+            outcome = classify_file(s, self.settings, media.id)
+            refresh_files(s, [media.id])
+            if stale:
+                self.queue.enqueue(s, PROBE, [media.id], reason="changed during the last probe")
+            elif outcome.needs_packet_count and self.settings.count_packets_enabled:
+                self.queue.enqueue(
+                    s, COUNT_PACKETS, [media.id], PRIORITY_LOW, "tracks without statistics"
+                )
+            s.commit()
+
+    def _read(self, path: str) -> tuple[tuple[int, int, str], ProbeResult]:
+        try:
+            info = os.stat(path)
+            result = parse(ffprobe.probe(self.settings, path), path)
+            names, signature = sidecars_of(path, self.settings.extensions)
+            for name in names:
+                sidecar = describe(path, name)
+                add_statistics(sidecar)
+                result.subtitles.append(sidecar)
+        except FileNotFoundError:
+            raise ProbeError("The file or a sidecar disappeared.", transient=True) from None
+        except OSError as exc:
+            raise ProbeError(
+                f"Could not read the file: {exc.strerror}", ffprobe.is_transient(exc)
+            ) from exc
+        return (info.st_size, info.st_mtime_ns, signature), result
+
+    def _save(self, s: Session, file_id: int, stamp, result: ProbeResult) -> None:
+        # The classification points at a track, so it goes first.
+        for table in (Classification, AudioTrack, SubtitleTrack):
+            s.execute(delete(table).where(table.file_id == file_id))
+        s.add_all(AudioTrack(file_id=file_id, **asdict(a)) for a in result.audio)
+        s.add_all(SubtitleTrack(file_id=file_id, **asdict(t)) for t in result.subtitles)
+        codecs = {t.codec for t in result.subtitles if t.codec}
+        values = {
+            "container": result.container, "duration": result.duration,
+            "last_probed_at": func.now(), "error": None, "error_transient": False,
+            "sub_formats": sorted(codecs), "has_pgs": bool(codecs & PGS_CODECS),
+            "scan_state": "done" if stamp else "pending",
+        }
+        if stamp:
+            values |= dict(zip(("size", "mtime_ns", "sidecar_sig"), stamp, strict=True))
+        s.execute(update(MediaFile).where(MediaFile.id == file_id).values(values))
+        s.flush()
+
+    def _probe_failed(self, claim: Claim, exc: ProbeError) -> None:
+        with self.new_session() as s:
+            retry = (
+                exc.transient and self.settings.is_network
+                and claim.attempts < self.queue.max_attempts
+            )
+            if retry:
+                self.queue.retry(s, claim, str(exc), delay=30 * 2 ** (claim.attempts - 1))
+            else:
+                self.queue.fail(s, claim, str(exc))
+                set_error(s, claim.file_id, str(exc), exc.transient)
+            s.commit()
+
+    # COUNT_PACKETS
+
+    def count_packets(self, claim: Claim) -> None:
+        with self.new_session() as s:
+            media = s.get(MediaFile, claim.file_id)
+        if media is None or media.missing_since is not None:
+            return self._complete(claim)
+        try:
+            counts = parse_packet_counts(ffprobe.count_packets(self.settings, media.path))
+        except ProbeError as exc:
+            # The file stays classified as it was; only the extra evidence is missing.
+            with self.new_session() as s:
+                self.queue.fail(s, claim, str(exc))
+                s.commit()
+            return
+        with self.new_session() as s:
+            self.queue.complete(s, claim)
+            lock_files(s, [media.id])
+            now = s.get(MediaFile, media.id)
+            if (now.size, now.mtime_ns, now.scan_state) == (media.size, media.mtime_ns, "done"):
+                for track in s.scalars(
+                    select(SubtitleTrack).where(
+                        SubtitleTrack.file_id == media.id, SubtitleTrack.source == "embedded",
+                        SubtitleTrack.frame_count.is_(None),
+                    )
+                ):
+                    if track.index in counts:
+                        track.frame_count = counts[track.index]
+                        track.stats_source = "packet_count"
+                s.flush()
+                classify_file(s, self.settings, media.id)
+                refresh_files(s, [media.id])
+            s.commit()
+
+    # RECLASSIFY
+
+    def reclassify(self, claim: Claim) -> None:
+        """Apply changed thresholds or rules to stored tracks, without probing again."""
+        with self.new_session() as s:
+            ids = s.scalars(
+                select(Classification.file_id)
+                .where(Classification.rules_version != self.settings.rules_version)
+                .order_by(Classification.file_id)
+            ).all()
+        for batch in batched(ids, 200):
+            if self.should_stop():
+                raise Interrupted
+            with self.new_session() as s:
+                lock_files(s, batch)
+                for file_id in batch:
+                    classify_file(s, self.settings, file_id)
+                refresh_files(s, batch)
+                s.commit()
+        self._complete(claim)
