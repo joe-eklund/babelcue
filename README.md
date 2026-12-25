@@ -22,14 +22,14 @@ Planned features may change.
 | Dashboard by movie and series, with search, filters and CSV export | 1 | Implemented |
 | Dismissing files and correcting their status or language | 1 | Implemented |
 | Docker and rootless Podman support | 1 | Implemented |
+| Extracting forced tracks that are not marked as forced | 1.5 | Planned |
+| Review page to approve subtitles before they are written | 1.5 | Planned |
 | Sonarr and Radarr import (optional) | 2 | Planned |
 | Spoken languages from TMDB (optional) | 2 | Planned |
 | Hints from a community Google Sheet (optional) | 2 | Planned |
 | Finding the outlier episodes in a series | 2 | Planned |
 | Detecting foreign speech in the audio, with optional GPU support | 3 | Planned |
 | Creating forced subtitle files from full text tracks | 4 | Planned |
-| Extracting forced tracks that are not marked as forced | 4 | Planned |
-| Review page to approve subtitles before they are written | 4 | Planned |
 | Detecting subtitles for on-screen text, such as signs | 5 | Planned |
 | Handing missing subtitles to Bazarr | 5 | Planned |
 | More support for image subtitles (PGS) | 5 | Planned |
