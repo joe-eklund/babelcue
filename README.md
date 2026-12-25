@@ -121,6 +121,21 @@ docker compose up -d --build
 With Podman, the last step is
 `podman-compose -f docker-compose.yml -f compose.podman.yml up -d --build --force-recreate`.
 
+### Security scans
+
+A scanner may report CVE-2025-47273 and CVE-2026-59890 for `setuptools` 70.3.0. Both are false alarms.
+The [Docker Hardened Image for Python](https://hub.docker.com/hardened-images/catalog/dhi/python) that
+Babelcue is built on includes `pip`, which bundles one module of that version, without the vulnerable
+code. Docker's explanation for its image:
+
+> pip vendors only a stripped pkg_resources tree derived from setuptools 70.3.0 and does not ship
+> setuptools/package_index.py where this path-traversal flaw lives.
+
+It is in Docker's [published statements for Python](https://github.com/docker-hardened-images/advisories/blob/ac44032aa9384ede490da954579d2a8033fb906d/vex/python/dhi-python.vex.json)
+(search for `setuptools@70.3.0`). Docker Scout applies them to images built on Docker's when they are
+[published with provenance and an SBOM](https://docs.docker.com/dhi/how-to/scan/#build-child-images-with-provenance-attestations),
+as Babelcue's are.
+
 ## What the statuses mean
 
 | Status | Meaning |
