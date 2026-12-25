@@ -187,9 +187,6 @@ After changing `app/models.py`, create a migration with
 CI needs the repository secrets `DOCKERHUB_USERNAME` and `DOCKERHUB_TOKEN` to pull the base images
 and publish Babelcue's own image. The token needs Read & Write permissions.
 
-Dependabot opens pull requests for updates every week. It cannot read those secrets, so add both
-again under **Settings > Secrets and variables > Dependabot**, with a Read-only token.
-
 ### Release
 
 Versions are `YEAR.MONTH.NUMBER`, without a leading zero: `2026.12.0`, then `2026.12.1`. Once all
