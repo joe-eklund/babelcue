@@ -72,7 +72,19 @@ podman-compose -f docker-compose.yml -f compose.podman.yml pull
 podman-compose -f docker-compose.yml -f compose.podman.yml up -d --no-build
 ```
 
-Open <http://localhost:8080> and press **Scan library**.
+Open <http://localhost:8080>. The first scan starts by itself.
+
+### Automatic rescans
+
+Babelcue looks for new, changed and removed files every 6 hours, and whenever you press **Rescan**. Only
+new or changed files are read again, so a rescan is much quicker than the first scan.
+
+To change how often it runs, set the minutes in `.env` and start the stack again. `1440` is once a day,
+and `0` turns automatic rescans off.
+
+```sh
+SCAN_INTERVAL_MINUTES=1440
+```
 
 ### On a server
 

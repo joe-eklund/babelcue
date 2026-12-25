@@ -356,5 +356,5 @@ def test_periodic_scan(s, make_worker):
     assert drain(worker, [SCAN]) == 1
 
 
-def test_settings_defaults_off():
-    assert Settings().scan_interval_minutes == 0
+def test_rescans_every_six_hours_by_default():
+    assert Settings().scan_interval_minutes == 360

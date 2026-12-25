@@ -17,7 +17,7 @@ class Settings(BaseSettings):
     media_paths: str = "/media"
     video_extensions: str = DEFAULT_EXTENSIONS
     storage_profile: Literal["local", "network"] = "local"
-    scan_interval_minutes: int = Field(0, ge=0)
+    scan_interval_minutes: int = Field(360, ge=0)
     count_packets_enabled: bool = True
     count_packets_timeout_seconds: int = Field(1800, gt=0)
 
