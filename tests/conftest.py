@@ -53,7 +53,8 @@ def library(tmp_path):
 @pytest.fixture
 def make_worker(s, library):
     def make(**overrides) -> Worker:
-        values = {"media_paths": str(library.root), "job_lease_seconds": 5} | overrides
+        values = {"media_paths": str(library.root), "job_lease_seconds": 5,
+                  "scan_interval_minutes": 0} | overrides
         return Worker(Settings(**values))
 
     return make

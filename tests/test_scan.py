@@ -350,11 +350,53 @@ def test_periodic_scan(s, make_worker):
     assert drain(worker, [SCAN]) == 1
     worker.maintain()
     assert drain(worker, [SCAN]) == 0
-    s.execute(text("UPDATE scan_run SET started_at = now() - interval '6 min'"))
+    s.execute(text("UPDATE scan_run SET started_at = now() - interval '6 min', "
+                   "finished_at = now() - interval '6 min'"))
     s.commit()
     worker.maintain()
     assert drain(worker, [SCAN]) == 1
 
 
-def test_settings_defaults_off():
-    assert Settings().scan_interval_minutes == 0
+def open_scans(s):
+    s.rollback()
+    return s.scalar(text("SELECT count(*) FROM job WHERE type = 'SCAN' "
+                         "AND state IN ('queued', 'running')"))
+
+
+def test_no_scan_is_added_while_one_runs(s, make_worker):
+    worker = make_worker(scan_interval_minutes=5)
+    worker.queue.enqueue(s, SCAN)
+    s.commit()
+    assert worker.queue.claim(s, SCAN, worker.id)
+    s.execute(text("INSERT INTO scan_run (started_at) VALUES (now() - interval '1 hour')"))
+    s.commit()
+    worker.maintain()
+    assert open_scans(s) == 1
+
+
+def test_interval_counts_from_the_end_of_a_long_scan(s, make_worker):
+    worker = make_worker(scan_interval_minutes=5)
+    s.execute(text("INSERT INTO scan_run (state, started_at, finished_at) "
+                   "VALUES ('done', now() - interval '1 hour', now())"))
+    s.commit()
+    worker.maintain()
+    assert open_scans(s) == 0
+
+
+def test_rescan_waits_until_the_found_files_are_read(s, library, make_worker):
+    library.text("A (2001).mkv", "broken")
+    worker = make_worker(scan_interval_minutes=5)
+    worker.maintain()
+    assert drain(worker, [SCAN]) == 1
+    s.execute(text("UPDATE scan_run SET started_at = now() - interval '1 hour', "
+                   "finished_at = now() - interval '1 hour'"))
+    s.commit()
+    worker.maintain()
+    assert open_scans(s) == 0
+    drain(worker)
+    worker.maintain()
+    assert open_scans(s) == 1
+
+
+def test_rescans_every_six_hours_by_default():
+    assert Settings().scan_interval_minutes == 360
