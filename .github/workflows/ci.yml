@@ -22,7 +22,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: astral-sh/setup-uv@v10.4.2
-      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg
+      - run: scripts/install_ffmpeg.sh
       - run: uv sync --frozen
       - run: uv run ruff check .
       - run: uv run pytest -n 4
@@ -66,7 +66,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: astral-sh/setup-uv@v10.4.2
-      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg
+      - run: scripts/install_ffmpeg.sh
       - run: uv sync --frozen
       - run: echo "$DOCKERHUB_TOKEN" | ${{ matrix.engine }} login dhi.io -u "$DOCKERHUB_USERNAME" --password-stdin
       - if: matrix.engine == 'docker'
