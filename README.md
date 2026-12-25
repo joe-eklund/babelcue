@@ -38,31 +38,44 @@ Planned features may change.
 
 You need Docker with Compose, or rootless Podman (4.4 or later) with `podman-compose` (1.6 or later).
 
-The base images come from Docker Hardened Images, so building needs a free Docker account:
+Download the compose files and the settings:
 
 ```sh
-docker login dhi.io      # or: podman login dhi.io
-cp .env.example .env     # then set POSTGRES_PASSWORD, MEDIA_DIR, PUID and PGID
+mkdir babelcue && cd babelcue
+from=https://raw.githubusercontent.com/joe-eklund/babelcue/master
+curl -fsSL -O $from/docker-compose.yml -O $from/compose.podman.yml -o .env $from/.env.example
 ```
+
+In `.env`, set `POSTGRES_PASSWORD`, `MEDIA_DIR`, `PUID` and `PGID`, and choose an image from
+[Docker Hub](https://hub.docker.com/r/joeeklund/babelcue). It runs on amd64 and arm64.
+
+```sh
+BABELCUE_IMAGE=docker.io/joeeklund/babelcue:edge
+```
+
+| Tag | Contents |
+| --- | --- |
+| `edge` | The newest code. The only tag until the first release |
+| `latest` | The newest release |
+| `2026.12.0` | One release, which never changes |
 
 Start it with Docker:
 
 ```sh
-docker compose up -d --build
+docker compose pull && docker compose up -d --no-build
 ```
 
 Or with rootless Podman:
 
 ```sh
-podman-compose -f docker-compose.yml -f compose.podman.yml up -d --build
+podman-compose -f docker-compose.yml -f compose.podman.yml pull
+podman-compose -f docker-compose.yml -f compose.podman.yml up -d --no-build
 ```
 
 Open <http://localhost:8080> and press **Scan library**.
 
 ### On a server
 
-- Build on the machine that runs it. An image built on an Apple Silicon Mac is arm64 and does not
-  run on an amd64 server.
 - The dashboard listens on `127.0.0.1` only. **It has no login**, so anyone who can reach it can see
   your file names and change decisions. Set `BIND_ADDR=0.0.0.0` only on a network you trust, or put
   a reverse proxy with authentication in front.
@@ -78,18 +91,35 @@ The database holds your decisions; everything else can be scanned again.
 
 ```sh
 docker compose exec -T db pg_dump -U babelcue babelcue > babelcue.sql
-git pull && docker compose up -d --build     # the schema is updated at startup
+docker compose pull && docker compose up -d --no-build     # the schema is updated at startup
 ```
 
-With Podman, add `--force-recreate`. Without it, podman-compose builds the new image but keeps the
+With Podman, add `--force-recreate`. Without it, podman-compose downloads the new image but keeps the
 old containers running:
 
 ```sh
-git pull && podman-compose -f docker-compose.yml -f compose.podman.yml up -d --build --force-recreate
+podman-compose -f docker-compose.yml -f compose.podman.yml pull
+podman-compose -f docker-compose.yml -f compose.podman.yml up -d --no-build --force-recreate
 ```
 
 `POSTGRES_IMAGE=dhi.io/postgres:18-debian13` selects the hardened database image. Choose before the
 first start: the two images store data differently, so switching later needs a dump and restore.
+
+### Build it yourself
+
+The base images come from Docker Hardened Images, so building needs a free Docker account. Leave
+`BABELCUE_IMAGE` unset, and build on the machine that runs it: an image built on an Apple Silicon Mac
+does not run on an amd64 server.
+
+```sh
+git clone https://github.com/joe-eklund/babelcue.git && cd babelcue
+docker login dhi.io      # or: podman login dhi.io
+cp .env.example .env     # then set POSTGRES_PASSWORD, MEDIA_DIR, PUID and PGID
+docker compose up -d --build
+```
+
+With Podman, the last step is
+`podman-compose -f docker-compose.yml -f compose.podman.yml up -d --build --force-recreate`.
 
 ## What the statuses mean
 
