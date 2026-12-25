@@ -2,6 +2,7 @@ name: CI
 on:
   push:
     branches: [master]
+    tags: ["v*"]
   pull_request:
 
 permissions:
@@ -19,9 +20,9 @@ jobs:
         options: >-
           --health-cmd "pg_isready -h 127.0.0.1" --health-interval 5s --health-retries 10
     steps:
-      - uses: actions/checkout@v4
-      - uses: astral-sh/setup-uv@v6
-      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10.4.2
+      - run: scripts/install_ffmpeg.sh
       - run: uv sync --frozen
       - run: uv run ruff check .
       - run: uv run pytest -n 4
@@ -37,8 +38,8 @@ jobs:
       run:
         working-directory: frontend
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: 24
       - run: npm ci
@@ -63,9 +64,9 @@ jobs:
       DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
       DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: astral-sh/setup-uv@v6
-      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10.4.2
+      - run: scripts/install_ffmpeg.sh
       - run: uv sync --frozen
       - run: echo "$DOCKERHUB_TOKEN" | ${{ matrix.engine }} login dhi.io -u "$DOCKERHUB_USERNAME" --password-stdin
       - if: matrix.engine == 'docker'
@@ -74,3 +75,74 @@ jobs:
         run: |
           uv tool install podman-compose==1.6.0
           scripts/smoke.sh podman-compose -f docker-compose.yml -f compose.podman.yml
+
+  # Everything below publishes to Docker Hub, on pushes to master (edge) and version tags.
+  # The token needs Read & Write permissions for this.
+  tags:
+    if: github.event_name == 'push'
+    runs-on: ubuntu-24.04
+    outputs:
+      version: ${{ steps.tags.outputs.version }}
+      tags: ${{ steps.tags.outputs.tags }}
+    steps:
+      - uses: actions/checkout@v7
+      - id: tags
+        run: scripts/image_tags.sh "$GITHUB_REF" >> "$GITHUB_OUTPUT"
+
+  # Each platform is built on its own hardware and uploaded without a tag.
+  image:
+    needs: [tags, test, frontend, stack]
+    strategy:
+      matrix:
+        include:
+          - { arch: amd64, runner: ubuntu-24.04 }
+          - { arch: arm64, runner: ubuntu-24.04-arm }
+    name: image (${{ matrix.arch }})
+    runs-on: ${{ matrix.runner }}
+    outputs:
+      amd64: ${{ steps.build.outputs.amd64 }}
+      arm64: ${{ steps.build.outputs.arm64 }}
+    env:
+      IMAGE: docker.io/${{ secrets.DOCKERHUB_USERNAME }}/babelcue
+      DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
+      DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
+      VERSION: ${{ needs.tags.outputs.version }}
+    steps:
+      - uses: actions/checkout@v7
+      - run: |
+          for registry in dhi.io docker.io; do
+            echo "$DOCKERHUB_TOKEN" | docker login "$registry" -u "$DOCKERHUB_USERNAME" --password-stdin
+          done
+      - run: docker buildx create --use
+      - id: build
+        run: |
+          docker buildx build . \
+            --platform linux/${{ matrix.arch }} \
+            --label org.opencontainers.image.title=Babelcue \
+            --label org.opencontainers.image.source="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
+            --label org.opencontainers.image.version="$VERSION" \
+            --label org.opencontainers.image.revision="$GITHUB_SHA" \
+            --metadata-file "$RUNNER_TEMP/build.json" \
+            --output "type=image,name=$IMAGE,push-by-digest=true,name-canonical=true,push=true"
+          digest=$(jq -er '."containerimage.digest"' "$RUNNER_TEMP/build.json")
+          echo "${{ matrix.arch }}=$digest" >> "$GITHUB_OUTPUT"
+
+  # The tags move only once both platforms are uploaded.
+  publish:
+    needs: [tags, image]
+    runs-on: ubuntu-24.04
+    concurrency: publish-${{ github.ref }}
+    env:
+      IMAGE: docker.io/${{ secrets.DOCKERHUB_USERNAME }}/babelcue
+      DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
+      DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
+      TAGS: ${{ needs.tags.outputs.tags }}
+      AMD64: ${{ needs.image.outputs.amd64 }}
+      ARM64: ${{ needs.image.outputs.arm64 }}
+    steps:
+      - run: echo "$DOCKERHUB_TOKEN" | docker login docker.io -u "$DOCKERHUB_USERNAME" --password-stdin
+      - run: |
+          args=()
+          for tag in $TAGS; do args+=(-t "$IMAGE:$tag"); done
+          docker buildx imagetools create "${args[@]}" "$IMAGE@$AMD64" "$IMAGE@$ARM64"
+          for tag in $TAGS; do docker buildx imagetools inspect "$IMAGE:$tag"; done

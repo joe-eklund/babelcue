@@ -139,4 +139,27 @@ scripts/smoke.sh podman-compose -f docker-compose.yml -f compose.podman.yml
 After changing `app/models.py`, create a migration with
 `DATABASE_URL=… uv run alembic revision --autogenerate -m "what changed"`.
 
-CI needs the repository secrets `DOCKERHUB_USERNAME` and `DOCKERHUB_TOKEN` to pull the base images.
+CI needs the repository secrets `DOCKERHUB_USERNAME` and `DOCKERHUB_TOKEN` to pull the base images
+and publish Babelcue's own image. The token needs Read & Write permissions.
+
+### Release
+
+Versions are `YEAR.MONTH.NUMBER`, without a leading zero: `2026.12.0`, then `2026.12.1`. Once all
+checks pass, CI publishes an image for amd64 and arm64 to Docker Hub:
+
+| Git push | Docker tags |
+| --- | --- |
+| Merge to `master` | `edge` |
+| Tag `v2026.12.0` | `2026.12.0`, `2026.12`, `latest` |
+
+To release, set `version` in `pyproject.toml`, run `uv lock`, and merge that. Then tag it:
+
+```sh
+git switch master && git pull
+git tag v2026.12.0 && git push origin v2026.12.0
+```
+
+The image includes ffmpeg and ffprobe (GPL) from
+[wader/static-ffmpeg](https://github.com/wader/static-ffmpeg).
+
+Put breaking changes first in the release notes, because the version number does not show them.
