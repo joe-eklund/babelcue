@@ -80,6 +80,7 @@ def fill(s):
         FROM media_file"""))
     s.execute(text("""
         INSERT INTO job (type, file_id, priority) SELECT 'PROBE', id, 50 FROM media_file"""))
+    s.execute(text("INSERT INTO worker_heartbeat (worker_id, hostname) VALUES ('w', 'h')"))
     s.execute(text("""
         UPDATE media_file f SET status = c.status, main_language = c.main_audio_language
         FROM classification c WHERE c.file_id = f.id"""))

@@ -2,6 +2,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { BrowserRouter, Link, NavLink, Outlet, Route, Routes } from 'react-router'
 import { GitHubLink } from '@/components/github-link'
 import { Logo } from '@/components/logo'
+import { ScanStatus } from '@/components/scan-status'
 import { ThemeMenu } from '@/components/theme-menu'
 import { useRefreshOnScanChange } from '@/lib/api'
 import { FilePage } from '@/pages/file'
@@ -16,9 +17,9 @@ function Layout() {
   useRefreshOnScanChange()
   return (
     <div className="mx-auto max-w-6xl px-4 pb-16 sm:px-6">
-      <header className="mb-6 flex flex-wrap items-center gap-x-5 gap-y-2 sm:gap-x-8 border-b py-4">
+      <header className="mb-6 flex flex-wrap items-center gap-x-2 gap-y-2 sm:gap-x-8 border-b py-4">
         <Link to="/" aria-label="Babelcue home" className="rounded-md"><Logo /></Link>
-        <nav aria-label="Main" className="flex gap-5 text-sm">
+        <nav aria-label="Main" className="flex gap-3 text-sm sm:gap-5">
           {PAGES.map(([to, name]) => (
             <NavLink
               key={to} to={to} end={to === '/'}
@@ -28,7 +29,7 @@ function Layout() {
             </NavLink>
           ))}
         </nav>
-        <div className="ml-auto flex gap-1"><GitHubLink /><ThemeMenu /></div>
+        <div className="ml-auto flex sm:gap-1"><ScanStatus /><GitHubLink /><ThemeMenu /></div>
       </header>
       <main><Outlet /></main>
     </div>

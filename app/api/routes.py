@@ -222,20 +222,33 @@ def start_scan(s: Db):
     return {"queued": bool(added)}
 
 
+def _seconds_left(s: Session, waiting: int) -> int | None:
+    """Time to read the waiting files at the speed of the last five minutes.
+    None until enough files were read to tell."""
+    done, seconds = s.execute(text("""
+        SELECT count(*), extract(epoch FROM now() - min(finished_at)) FROM job
+        WHERE type = 'PROBE' AND finished_at > now() - interval '5 minutes'
+    """)).one()
+    return round(waiting * float(seconds) / done) if done >= 20 and seconds >= 20 else None
+
+
 @router.get("/scan")
 def scan_status(s: Db):
     last = s.scalar(select(ScanRun).order_by(ScanRun.id.desc()).limit(1))
-    jobs = s.execute(text(
+    jobs = {type_: n for type_, n in s.execute(text(
         "SELECT type, count(*) FROM job WHERE state IN ('queued', 'running') GROUP BY type"
-    ))
-    workers = s.execute(text("""
+    ))}
+    workers = [dict(w) for w in s.execute(text("""
         SELECT hostname, started_at, seen_at, seen_at > now() - interval '60 seconds' AS alive
         FROM worker_heartbeat ORDER BY seen_at DESC LIMIT 10
-    """)).mappings()
+    """)).mappings()]
+    # While the scan still finds files, the number waiting says little.
+    can_tell = PROBE in jobs and SCAN not in jobs and any(w["alive"] for w in workers)
     return {
         "last": _columns(last) if last else None,
-        "open_jobs": {type_: n for type_, n in jobs},
-        "workers": [dict(w) for w in workers],
+        "open_jobs": jobs,
+        "seconds_left": _seconds_left(s, jobs[PROBE]) if can_tell else None,
+        "workers": workers,
     }
 
 
