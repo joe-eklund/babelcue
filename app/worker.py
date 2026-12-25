@@ -27,7 +27,7 @@ from app.jobs.queue import (
     JobQueue,
     LostLease,
 )
-from app.models import Classification, ScanRun, WorkerHeartbeat
+from app.models import Classification, Job, ScanRun, WorkerHeartbeat
 from app.scanner.scan import Interrupted
 
 log = logging.getLogger("app.worker")
@@ -129,10 +129,16 @@ class Worker:
         minutes = self.settings.scan_interval_minutes
         if not minutes:
             return False
-        recent = select(ScanRun.id).where(
-            ScanRun.started_at > func.now() - timedelta(minutes=minutes)
+        # Counted from the end of the last scan, and only once the files it found are read.
+        # Otherwise a scan that outlasts the interval would be followed by another at once.
+        busy = select(Job.id).where(
+            Job.type.in_([SCAN, PROBE]), Job.state.in_(["queued", "running"])
         )
-        return not s.scalar(select(exists(recent)))
+        recent = select(ScanRun.id).where(
+            func.coalesce(ScanRun.finished_at, ScanRun.started_at)
+            > func.now() - timedelta(minutes=minutes)
+        )
+        return not s.scalar(select(exists(busy) | exists(recent)))
 
     def _queue_reclassify(self) -> None:
         with self.new_session() as s:
