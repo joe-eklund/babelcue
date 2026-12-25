@@ -14,6 +14,7 @@ from pathlib import Path
 import pytest
 import uvicorn
 from playwright.sync_api import expect, sync_playwright
+from sqlalchemy import text
 
 from app.main import create_app
 from tests.test_api import data  # noqa: F401
@@ -57,6 +58,15 @@ def page(s, url, browser):
     yield page
     context.close()
     assert problems == []
+
+
+def assert_header_fits(page, width):
+    """The menu and the icons share one line, and nothing sticks out."""
+    page.set_viewport_size({"width": width, "height": 600})
+    menu = page.get_by_role("navigation", name="Main").bounding_box()
+    icon = page.get_by_role("link", name="Babelcue on GitHub").bounding_box()
+    assert icon["y"] < menu["y"] + menu["height"] / 2 < icon["y"] + icon["height"]
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
 
 
 def titles(page):
@@ -116,6 +126,34 @@ def test_scan_from_the_button(page, library, make_worker):
     assert drain(worker) == 1
     expect(page.get_by_role("heading", name=re.compile("^Last scan finished"))).to_be_visible()
     expect(page.get_by_text("1 of 1 files read · 1 new")).to_be_visible()
+
+
+@pytest.mark.usefixtures("data")
+def test_progress_on_every_page(page, s):
+    s.execute(text("""
+        INSERT INTO job (type, state, priority, finished_at)
+        SELECT 'PROBE', 'done', 50, now() - make_interval(secs => 2 * g)
+        FROM generate_series(1, 100) g"""))
+    s.execute(text(
+        "INSERT INTO job (type, file_id, priority) SELECT 'PROBE', generate_series(1, 7), 50"))
+    s.execute(text("INSERT INTO worker_heartbeat (worker_id, hostname) VALUES ('w', 'h')"))
+    s.commit()
+    running = page.get_by_role("link", name="Scanning: 7 files left to read, about a minute left")
+    for path in ("/titles", "/settings", "/files/1"):
+        page.goto(path)
+        expect(running).to_have_text("7 left")
+    assert_header_fits(page, 360)
+    expect(running).to_be_visible()
+
+    running.click()
+    expect(page.get_by_text("about a minute left")).to_be_visible()
+    expect(running).to_have_count(0)
+    page.get_by_role("link", name="Settings").click()
+    expect(running).to_be_visible()
+    s.execute(text("UPDATE job SET state = 'done', finished_at = now()"))
+    s.commit()
+    expect(running).to_have_count(0)
+    assert_header_fits(page, 320)
 
 
 def test_theme_is_kept(page):

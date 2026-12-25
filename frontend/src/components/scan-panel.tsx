@@ -1,7 +1,7 @@
 import { RefreshCw, TriangleAlert } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { isBusy, useOverview, useScan, useStartScan } from '@/lib/api'
-import { dateTime, number } from '@/lib/format'
+import { dateTime, number, timeLeft } from '@/lib/format'
 
 function Bar({ value, label }: { value: number | null; label: string }) {
   return (
@@ -48,6 +48,7 @@ export function ScanPanel() {
             {last && !walking && last.finished_at &&
               ` · ${number(last.files_new)} new, ${number(last.files_changed)} changed, ${number(last.files_missing)} gone in the last scan`}
             {walking && last?.state === 'running' && ` · ${number(last.files_seen)} files seen so far`}
+            {scan.seconds_left !== null && ` · ${timeLeft(scan.seconds_left)}`}
             {counting > 0 && ` · ${number(counting)} waiting for a closer look`}
           </p>
         </div>

@@ -109,6 +109,7 @@ export interface ScanStatus {
     files_skipped: number; warnings: string[]; started_at: string; finished_at: string | null
   } | null
   open_jobs: Record<string, number>
+  seconds_left: number | null
   workers: { hostname: string; started_at: string; seen_at: string; alive: boolean }[]
 }
 

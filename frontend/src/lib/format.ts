@@ -71,6 +71,15 @@ export function duration(seconds: number): string {
   return h ? `${h} h ${m} min` : m ? `${m} min` : `${Math.round(seconds)} s`
 }
 
+/** Rough on purpose: the reading speed varies with file size and storage. */
+export function timeLeft(seconds: number): string {
+  const minutes = Math.ceil(seconds / 60)
+  if (minutes <= 1) return 'about a minute left'
+  if (minutes <= 20) return `about ${minutes} minutes left`
+  if (minutes <= 90) return `about ${Math.round(minutes / 5) * 5} minutes left`
+  return `about ${Math.round(minutes / 60)} hours left`
+}
+
 export const dateTime = (iso: string) =>
   new Date(iso).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })
 

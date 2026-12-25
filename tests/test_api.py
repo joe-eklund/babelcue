@@ -189,6 +189,30 @@ def test_scan_health_and_settings(client, data):
     assert ":test@" not in client.get("/api/settings").text
 
 
+def test_time_left(client, s, data):
+    def left():
+        return client.get("/api/scan").json()["seconds_left"]
+
+    # 30 files read in the last minute, 4 waiting: 2 seconds each.
+    s.execute(text("""
+        INSERT INTO job (type, state, priority, finished_at)
+        SELECT 'PROBE', 'done', 50, now() - make_interval(secs => 2 * g)
+        FROM generate_series(1, 30) g"""))
+    s.execute(text(
+        "INSERT INTO job (type, file_id, priority) SELECT 'PROBE', generate_series(1, 4), 50"))
+    s.commit()
+    assert left() is None  # no worker is running
+    s.execute(text("INSERT INTO worker_heartbeat (worker_id, hostname) VALUES ('w', 'h')"))
+    s.commit()
+    assert left() == 8
+    s.execute(text("INSERT INTO job (type, priority) VALUES ('SCAN', 50)"))
+    s.commit()
+    assert left() is None  # still finding files
+    s.execute(text("DELETE FROM job WHERE type = 'SCAN' OR finished_at < now() - interval '30 s'"))
+    s.commit()
+    assert left() is None  # too few to tell
+
+
 def test_healthz_reports_a_lost_database(client, monkeypatch):
     def gone():
         raise ConnectionError
