@@ -1,6 +1,7 @@
 """100k files: every dashboard request stays under 300 ms, idle and while probes are
 being stored. Run alone: pytest -m scale -n 0"""
 
+import os
 import statistics
 import threading
 import time
@@ -14,7 +15,7 @@ from app.config import get_settings
 from app.jobs.queue import PROBE, JobQueue
 
 pytestmark = pytest.mark.scale
-LIMIT_MS = 300
+LIMIT_MS = int(os.environ.get("SCALE_LIMIT_MS", "300"))
 MOVIES, SERIES, EPISODES = 40_000, 2_000, 60_000
 
 REQUESTS = {

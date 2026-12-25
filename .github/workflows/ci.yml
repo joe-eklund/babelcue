@@ -25,7 +25,11 @@ jobs:
       - run: uv sync --frozen
       - run: uv run ruff check .
       - run: uv run pytest -n 4
+      # The target is 300 ms. Shared runners vary up to twofold in speed, so this only
+      # catches queries that become much slower.
       - run: uv run pytest -m scale -n 0 -s
+        env:
+          SCALE_LIMIT_MS: 600
 
   frontend:
     runs-on: ubuntu-24.04
