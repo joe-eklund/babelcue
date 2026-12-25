@@ -57,7 +57,7 @@ icon-192.png image/png
 icon-512.png image/png
 site.webmanifest application/manifest+json
 FILES
-curl -sf -X POST "$url/api/scan" >/dev/null
+# Nothing asks for a scan here: a new install starts its first one by itself.
 counts='"BITMAP_ONLY":1,"UNKNOWN":0,"DERIVABLE":1,"FIXABLE_UNTAGGED":0,"NOT_APPLICABLE":0,"OK_TAGGED":1'
 finished() { curl -sf "$url/api/overview" | grep -qF "$counts"; }
 wait_for "the scan results" finished
