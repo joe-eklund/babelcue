@@ -1,4 +1,5 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useEffect, useRef } from 'react'
 
 export const STATUSES = [
   'FIXABLE_UNTAGGED', 'DERIVABLE', 'MISSING', 'BITMAP_ONLY', 'UNKNOWN', 'ERROR',
@@ -136,6 +137,19 @@ export function useScan() {
 
 export function isBusy(scan?: ScanStatus): boolean {
   return !!scan && Object.values(scan.open_jobs).some((n) => n > 0)
+}
+
+/** Fetch everything once more when a scan or its jobs start or end. The timed refreshes
+ *  stop with the last job, so without this the final results would never be shown. */
+export function useRefreshOnScanChange() {
+  const client = useQueryClient()
+  const scan = useScan().data
+  const state = scan && `${isBusy(scan)} ${scan.last?.id} ${scan.last?.state}`
+  const seen = useRef(state)
+  useEffect(() => {
+    if (seen.current && seen.current !== state) client.invalidateQueries({ queryKey: ['data'] })
+    seen.current = state
+  }, [client, state])
 }
 
 function useRefresh(): number | false {

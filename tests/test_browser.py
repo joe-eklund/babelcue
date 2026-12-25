@@ -1,0 +1,130 @@
+"""The built pages in a real browser, against the real API and database.
+
+    (cd frontend && npm ci && npm run build)
+    uv run playwright install chromium
+    uv run pytest -m browser
+"""
+
+import re
+import socket
+import threading
+import time
+from pathlib import Path
+
+import pytest
+import uvicorn
+from playwright.sync_api import expect, sync_playwright
+
+from app.main import create_app
+from tests.test_api import data  # noqa: F401
+from tests.test_scan import SCAN, drain
+
+pytestmark = pytest.mark.browser
+
+
+@pytest.fixture(scope="module")
+def url(database):
+    assert Path("frontend/dist/index.html").is_file(), "build the frontend first"
+    with socket.socket() as listener:
+        listener.bind(("127.0.0.1", 0))
+        server = uvicorn.Server(uvicorn.Config(create_app(), log_level="warning"))
+        thread = threading.Thread(target=server.run, kwargs={"sockets": [listener]})
+        thread.start()
+        deadline = time.monotonic() + 15
+        while not server.started and thread.is_alive() and time.monotonic() < deadline:
+            time.sleep(0.05)
+        assert server.started
+        yield f"http://127.0.0.1:{listener.getsockname()[1]}"
+        server.should_exit = True
+        thread.join(10)
+
+
+@pytest.fixture(scope="module")
+def browser():
+    with sync_playwright() as p:
+        browser = p.chromium.launch()
+        yield browser
+        browser.close()
+
+
+@pytest.fixture
+def page(s, url, browser):
+    context = browser.new_context(base_url=url, color_scheme="light")
+    page = context.new_page()
+    problems = []
+    page.on("pageerror", lambda error: problems.append(str(error)))
+    page.on("console", lambda m: problems.append(m.text) if m.type == "error" else None)
+    yield page
+    context.close()
+    assert problems == []
+
+
+def titles(page):
+    return page.locator("tbody tr td:first-child")
+
+
+@pytest.mark.usefixtures("data")
+def test_filters_search_and_links(page):
+    page.goto("/")
+    page.get_by_role("link", name=re.compile("^Missing")).first.click()
+    expect(titles(page)).to_have_text(["Alpha One"])
+    page.get_by_role("button", name="Clear filters").click()
+    expect(titles(page)).to_have_count(3)
+
+    page.get_by_role("button", name="Show all").click()
+    expect(titles(page)).to_have_count(5)
+    page.get_by_role("searchbox").fill("gamma")
+    expect(titles(page)).to_have_text(["Gamma"])
+    page.reload()  # filters live in the address
+    expect(page.get_by_role("searchbox")).to_have_value("gamma")
+    expect(titles(page)).to_have_text(["Gamma"])
+
+    titles(page).get_by_role("link").click()
+    expect(page.get_by_role("heading", name="Gamma")).to_be_visible()
+
+
+@pytest.mark.usefixtures("data")
+def test_dismiss_and_undo(page):
+    page.goto("/titles")
+    expect(titles(page)).to_have_count(3)
+    page.get_by_role("button", name="Decide on Alpha One").click()
+    page.get_by_label("Reason (optional)").fill("No foreign dialogue")
+    page.get_by_role("button", name="Save").click()
+    expect(titles(page)).to_have_count(2)
+
+    page.get_by_role("button", name="Dismissed", exact=True).click()
+    titles(page).get_by_role("link", name="Alpha One").click()
+    expect(page.get_by_text("No foreign dialogue ·")).to_be_visible()
+    page.get_by_role("button", name="Undo").click()
+    expect(page.get_by_role("button", name="Undo")).to_have_count(0)
+    page.get_by_role("link", name="Titles").click()
+    expect(titles(page)).to_have_count(3)
+
+
+def test_scan_from_the_button(page, library, make_worker):
+    library.text("A (2001).mkv", "broken")
+    worker = make_worker()
+    worker.maintain()  # the heartbeat
+    page.goto("/")
+    page.get_by_role("button", name="Scan library").click()
+    expect(page.get_by_role("heading", name="Scan is queued")).to_be_visible()
+    expect(page.get_by_role("button", name=re.compile("Rescan|Scan library"))).to_be_disabled()
+
+    assert drain(worker, [SCAN]) == 1
+    expect(page.get_by_role("heading", name="Reading tracks")).to_be_visible()
+    expect(page.get_by_role("button", name="Rescan")).to_be_enabled()
+    assert drain(worker) == 1
+    expect(page.get_by_role("heading", name=re.compile("^Last scan finished"))).to_be_visible()
+    expect(page.get_by_text("1 of 1 files read · 1 new")).to_be_visible()
+
+
+def test_theme_is_kept(page):
+    page.goto("/")
+    root = page.locator("html")
+    expect(root).not_to_have_class(re.compile("dark"))
+    page.get_by_role("button", name="Theme: System").click()
+    page.get_by_role("menuitemradio", name="Dark").click()
+    expect(root).to_have_class(re.compile("dark"))
+    page.reload()
+    expect(root).to_have_class(re.compile("dark"))
+    expect(page.get_by_role("button", name="Theme: Dark")).to_be_visible()
