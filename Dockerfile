@@ -28,6 +28,10 @@ ENV PATH=/srv/.venv/bin:/usr/local/bin:/usr/bin:/bin \
     PYTHONUNBUFFERED=1 \
     PYTHONDONTWRITEBYTECODE=1 \
     STATIC_DIR=/srv/static
+# Nothing installs packages at run time, and scanners flag the old code bundled in pip.
+USER 0:0
+RUN ["python3", "-c", "import glob, os, shutil; [shutil.rmtree(p) if os.path.isdir(p) else os.remove(p) for n in ('/usr/lib/python3/dist-packages/pip*', '/usr/lib/python3/dist-packages/setuptools*', '/usr/lib/python3/dist-packages/wheel*', '/usr/share/python-wheels', '/usr/bin/pip*') for p in glob.glob(n)]"]
+USER 65532
 COPY --from=ffmpeg /ffmpeg /ffprobe /usr/local/bin/
 COPY --from=python /srv/.venv .venv
 COPY --from=python /srv/app app
