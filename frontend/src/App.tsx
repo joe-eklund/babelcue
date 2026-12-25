@@ -1,5 +1,6 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { BrowserRouter, Link, NavLink, Outlet, Route, Routes } from 'react-router'
+import { GitHubLink } from '@/components/github-link'
 import { Logo } from '@/components/logo'
 import { ThemeMenu } from '@/components/theme-menu'
 import { FilePage } from '@/pages/file'
@@ -25,7 +26,7 @@ function Layout() {
             </NavLink>
           ))}
         </nav>
-        <div className="ml-auto"><ThemeMenu /></div>
+        <div className="ml-auto flex gap-1"><GitHubLink /><ThemeMenu /></div>
       </header>
       <main><Outlet /></main>
     </div>
