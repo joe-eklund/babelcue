@@ -34,6 +34,14 @@ jobs:
 
   frontend:
     runs-on: ubuntu-24.04
+    services:
+      postgres:
+        image: docker.io/library/postgres:18
+        env:
+          POSTGRES_PASSWORD: test
+        ports: ["55432:5432"]
+        options: >-
+          --health-cmd "pg_isready -h 127.0.0.1" --health-interval 5s --health-retries 10
     defaults:
       run:
         working-directory: frontend
@@ -45,6 +53,14 @@ jobs:
       - run: npm ci
       - run: npm run lint
       - run: npm run build
+      # The built pages in a real browser, with the real API and database.
+      - uses: astral-sh/setup-uv@v10.4.2
+      - run: |
+          scripts/install_ffmpeg.sh
+          uv sync --frozen
+          uv run playwright install --only-shell chromium
+          uv run pytest -m browser
+        working-directory: .
 
   # Fails when a pull request adds a package version with a known vulnerability.
   dependency-review:

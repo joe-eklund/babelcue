@@ -3,6 +3,7 @@ import { BrowserRouter, Link, NavLink, Outlet, Route, Routes } from 'react-route
 import { GitHubLink } from '@/components/github-link'
 import { Logo } from '@/components/logo'
 import { ThemeMenu } from '@/components/theme-menu'
+import { useRefreshOnScanChange } from '@/lib/api'
 import { FilePage } from '@/pages/file'
 import { OverviewPage } from '@/pages/overview'
 import { SettingsPage } from '@/pages/settings'
@@ -12,6 +13,7 @@ const client = new QueryClient({ defaultOptions: { queries: { retry: 1, staleTim
 const PAGES = [['/', 'Overview'], ['/titles', 'Titles'], ['/settings', 'Settings']]
 
 function Layout() {
+  useRefreshOnScanChange()
   return (
     <div className="mx-auto max-w-6xl px-4 pb-16 sm:px-6">
       <header className="mb-6 flex flex-wrap items-center gap-x-5 gap-y-2 sm:gap-x-8 border-b py-4">

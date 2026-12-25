@@ -187,6 +187,7 @@ podman run -d --name babelcue-test-db -p 127.0.0.1:55432:5432 -e POSTGRES_PASSWO
 uv sync
 uv run pytest -n 6                 # unit and integration tests
 uv run pytest -m scale -n 0 -s     # response times with 100,000 files
+uv run pytest -m browser           # the pages in a browser; see tests/test_browser.py
 uv run ruff check .
 cd frontend && npm ci && npm run dev   # proxies /api to localhost:8080
 

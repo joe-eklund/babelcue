@@ -19,8 +19,11 @@ package = false
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-addopts = "-q -m 'not scale'"
-markers = ["scale: 100k-row timing tests; run on their own with -m scale -n 0"]
+addopts = "-q -m 'not scale and not browser'"
+markers = [
+    "scale: 100k-row timing tests; run on their own with -m scale -n 0",
+    "browser: the built pages in Chromium; run with -m browser",
+]
 
 [tool.ruff]
 line-length = 100
@@ -36,6 +39,7 @@ ignore = ["B008", "B911"]
 [dependency-groups]
 dev = [
     "httpx>=0.29.0",
+    "playwright>=1.66.1",
     "pytest>=9.2.0",
     "pytest-xdist>=3.9.0",
     "ruff>=0.17.8",
