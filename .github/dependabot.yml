@@ -1,0 +1,48 @@
+# Weekly pull requests for updates. Minor and patch updates are grouped; major ones come
+# separately. Docker Hub and dhi.io logins come from the repository's Dependabot secrets.
+# PostgreSQL is not listed: the tag 18 receives 18.x updates by itself, and a new major
+# version needs a data migration.
+version: 2
+
+registries:
+  dhi:
+    type: docker-registry
+    url: https://dhi.io
+    username: ${{ secrets.DOCKERHUB_USERNAME }}
+    password: ${{ secrets.DOCKERHUB_TOKEN }}
+
+updates:
+  - package-ecosystem: docker
+    directory: /
+    registries: [dhi]
+    schedule: { interval: weekly }
+    groups:
+      base-images:
+        update-types: [minor, patch]
+    ignore:
+      # Python stays on 3.14 and Node on 24 until upgraded by hand. New builds still arrive.
+      - dependency-name: python
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
+      - dependency-name: node
+        update-types: ["version-update:semver-major"]
+
+  - package-ecosystem: uv
+    directory: /
+    schedule: { interval: weekly }
+    groups:
+      python-packages:
+        update-types: [minor, patch]
+
+  - package-ecosystem: npm
+    directory: /frontend
+    schedule: { interval: weekly }
+    groups:
+      frontend-packages:
+        update-types: [minor, patch]
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule: { interval: weekly }
+    groups:
+      actions:
+        update-types: [minor, patch]
