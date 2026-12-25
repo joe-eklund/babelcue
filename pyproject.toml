@@ -1,6 +1,6 @@
 [project]
 name = "babelcue"
-version = "0.1.0"
+version = "2026.12.0"
 description = "Find videos that are missing forced subtitles"
 readme = "README.md"
 requires-python = ">=3.14,<3.15"
