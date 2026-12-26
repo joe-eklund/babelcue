@@ -192,9 +192,8 @@ Good to know:
 - The last part of a scan is "Counting subtitle lines". Most files say how many lines each
   subtitle track has. Files that do not, and have several tracks in one language, are read completely, one
   at a time, to find a track with far fewer lines than the others: probably the forced one. This can take hours in a large library, but the results so
-  far are already usable. It reads at most 20 MB per second to leave the disk free
-  for others: `COUNT_PACKETS_MB_PER_SECOND` changes that, and `COUNT_PACKETS_ENABLED=false` turns the
-  counting off. If the rest of a scan is too heavy, set `PROBE_CONCURRENCY=1`.
+  far are already usable. It runs at full speed while the disks are quiet and
+  pauses while other programs wait for them. `COUNT_PACKETS_ENABLED=false` turns it off. If the rest of a scan is too heavy, set `PROBE_CONCURRENCY=1`.
 - Symbolic links to folders are not followed.
 - With several filters on, the numbers beside the filter options can count a series whose matching
   properties belong to different episodes. The list itself is exact.

@@ -9,6 +9,7 @@ import threading
 import time
 
 from app.config import Settings
+from app.probe import pressure
 
 TRANSIENT_ERRNOS = {
     errno.ESTALE, errno.EIO, errno.ETIMEDOUT, errno.ENOTCONN, errno.EHOSTDOWN,
@@ -72,7 +73,7 @@ def probe(settings: Settings, path: str) -> dict:
 
 def count_packets(settings: Settings, path: str) -> dict:
     """Reads the whole file: only for ambiguous files, at the lowest priority. The file is
-    read here and piped to ffprobe, to keep to COUNT_PACKETS_MB_PER_SECOND."""
+    read here and piped to ffprobe, so that reading can pause for other programs."""
     args = [
         "-count_packets", "-select_streams", "s",
         "-show_entries", "stream=index,nb_read_packets",
@@ -92,7 +93,7 @@ def count_packets(settings: Settings, path: str) -> dict:
         timer = threading.Timer(timeout, lambda: (expired.set(), process.kill()))
         timer.start()
         try:
-            _feed(source, process.stdin, settings.count_packets_mb_per_second * 1_000_000)
+            _feed(source, process.stdin)
             process.wait()
         finally:
             timer.cancel()
@@ -107,20 +108,21 @@ def count_packets(settings: Settings, path: str) -> dict:
         )
 
 
-def _feed(source, target, bytes_per_second: int) -> None:
-    """Copy at a steady speed; 0 is as fast as possible."""
-    start, done = time.monotonic(), 0
+def _feed(source, target) -> None:
+    """Copy the file, giving way whenever other programs wait for a disk."""
+    done, slice_end = 0, 0.0  # so it looks before the first read too
     try:
         with target:
-            while chunk := source.read(CHUNK):
+            while True:
+                if time.monotonic() >= slice_end:
+                    pressure.give_way()
+                    slice_end = time.monotonic() + pressure.WORK_SECONDS
+                if not (chunk := source.read(CHUNK)):
+                    break
                 target.write(chunk)
                 if hasattr(os, "posix_fadvise"):
                     # Read once and never again, so do not push other data out of memory.
                     os.posix_fadvise(source.fileno(), done, len(chunk), os.POSIX_FADV_DONTNEED)
                 done += len(chunk)
-                if bytes_per_second:
-                    ahead = done / bytes_per_second - (time.monotonic() - start)
-                    if ahead > 0:
-                        time.sleep(ahead)
     except BrokenPipeError:
         pass  # ffprobe stopped early; its exit code says why.
