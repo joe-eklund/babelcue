@@ -31,7 +31,8 @@ jobs:
       # Not docker/scout-action: its download often fails (docker/scout-action#116).
       # The two VEX options leave out what Docker has examined and found not to be affected.
       - run: |
-          docker run --rm --user "$(id -u)" --env HOME=/tmp --volume "$PWD:/report" \
+          docker run --rm --user "$(id -u)" --tmpfs /tmp:mode=1777 --env HOME=/tmp \
+            --volume "$PWD:/report" \
             --env DOCKER_SCOUT_HUB_USER --env DOCKER_SCOUT_HUB_PASSWORD \
             docker/scout-cli:latest cves "registry://docker.io/$IMAGE" --platform linux/amd64 \
             --only-vex-affected --vex-author '<.*@docker.com>' \
