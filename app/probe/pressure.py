@@ -6,6 +6,7 @@ would be simpler, but ZFS and network shares ignore them.
 """
 
 import time
+from collections.abc import Callable
 
 SOURCE = "/proc/pressure/io"
 WORK_SECONDS = 1.0  # between two looks
@@ -25,8 +26,9 @@ def _waited() -> float | None:
         return None
 
 
-def give_way() -> None:
-    """Return at once if the disks are quiet, otherwise when they are."""
+def give_way(on_busy: Callable[[], None] = lambda: None) -> None:
+    """Return at once if the disks are quiet, otherwise when they are. on_busy is called
+    about every second while others wait for a disk."""
     end = time.monotonic() + LONGEST_PAUSE
     look = LOOK_SECONDS
     while True:
@@ -35,6 +37,9 @@ def give_way() -> None:
             return time.sleep(BLIND_PAUSE)
         time.sleep(look)
         after, now = _waited(), time.monotonic()
-        if after is None or after - before <= BUSY * (now - start) or now >= end:
+        if after is None or after - before <= BUSY * (now - start):
+            return None
+        on_busy()
+        if now >= end:
             return None
         look = QUIET_SECONDS

@@ -110,6 +110,7 @@ export interface ScanStatus {
   } | null
   open_jobs: Record<string, number>
   paused: boolean
+  giving_way: boolean
   counted: number
   seconds_left: number | null
   workers: { hostname: string; started_at: string; seen_at: string; alive: boolean }[]

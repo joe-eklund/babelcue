@@ -277,3 +277,4 @@ class WorkerHeartbeat(Base):
     hostname: Mapped[str]
     started_at: Mapped[datetime] = mapped_column(server_default=func.now())
     seen_at: Mapped[datetime] = mapped_column(server_default=func.now())
+    gave_way_at: Mapped[datetime | None]  # to other programs that use the disks

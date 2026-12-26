@@ -500,7 +500,7 @@ def test_pause_while_counting(s, library, make_worker, monkeypatch):
     scan(worker)
     drain(worker)
     give_way = pressure.give_way
-    monkeypatch.setattr(pressure, "give_way", pause)
+    monkeypatch.setattr(pressure, "give_way", lambda on_busy: pause())
     assert worker.run_one([COUNT_PACKETS])
     assert open_jobs(s) == [("COUNT_PACKETS", "queued", 0, None)]
 
@@ -510,3 +510,30 @@ def test_pause_while_counting(s, library, make_worker, monkeypatch):
     assert drain(worker, [COUNT_PACKETS]) == 1
     assert open_jobs(s) == []
     assert s.scalar(select(func.count()).where(SubtitleTrack.stats_source == "packet_count")) == 2
+
+
+def test_giving_way_is_shown(s, client, library, make_worker, monkeypatch):
+    library.video("A (2001).mkv", subs=[Sub(events=70), Sub(events=4)], statistics=False)
+    worker = make_worker()
+    worker.maintain()
+    scan(worker)
+    drain(worker)
+    seen = []
+
+    def shown():
+        return client.get("/api/scan").json()["giving_way"]
+
+    def give_way(on_busy):
+        seen.append(shown())
+        on_busy()
+        seen.append(shown())
+        s.execute(text("UPDATE worker_heartbeat SET gave_way_at = now() - interval '20 s'"))
+        s.commit()
+        seen.append(shown())
+
+    monkeypatch.setattr(pressure, "give_way", give_way)
+    assert worker.run_one([COUNT_PACKETS])
+    assert seen == [False, True, False]
+    s.execute(text("UPDATE worker_heartbeat SET gave_way_at = now()"))
+    s.commit()
+    assert shown() is False  # nothing is being counted any more

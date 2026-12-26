@@ -1,4 +1,4 @@
-import { Pause, Play, RefreshCw, TriangleAlert } from 'lucide-react'
+import { Gauge, Pause, Play, RefreshCw, TriangleAlert } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { isBusy, useOverview, usePauseScans, useScan, useStartScan } from '@/lib/api'
 import { dateTime, number, timeLeft } from '@/lib/format'
@@ -90,6 +90,13 @@ export function ScanPanel() {
       </div>
       {walking && !probing && !paused ? <Bar value={null} label="Scan running" /> : probing > 0 && <Bar value={done} label="Files read" />}
       {checking && <Bar value={(scan.counted / (scan.counted + counting)) * 100} label="Files counted" />}
+      {scan.giving_way && (
+        <p role="status" className="text-sm">
+          <Gauge aria-hidden className="mr-1.5 inline size-4 align-text-bottom" />
+          <span className="font-medium">Slowed down:</span> other programs are waiting for a disk, so Babelcue
+          pauses its reading to let them go first. It speeds up again when the disks are quiet.
+        </p>
+      )}
       {!alive && (
         <p role="alert" className="text-sm text-destructive">
           No worker is running, so scans will wait. Check the worker container.

@@ -1,4 +1,4 @@
-import { Pause, RefreshCw } from 'lucide-react'
+import { Gauge, Pause, RefreshCw } from 'lucide-react'
 import { Link, useLocation } from 'react-router'
 import { useScan } from '@/lib/api'
 import { number, timeLeft } from '@/lib/format'
@@ -16,7 +16,7 @@ export function ScanStatus() {
   const label = scan.paused ? 'Paused' : walking ? 'Scanning' : `${number(waiting)} left`
   const details = scan.paused ? 'Scans are paused' : walking
     ? 'Scanning: looking for files'
-    : [`Scanning: ${number(waiting)} ${probing ? 'files left to read' : 'files left to count subtitle lines in'}`, scan.seconds_left !== null && timeLeft(scan.seconds_left)]
+    : [`Scanning: ${number(waiting)} ${probing ? 'files left to read' : 'files left to count subtitle lines in'}`, scan.seconds_left !== null && timeLeft(scan.seconds_left), scan.giving_way && 'slowed down because other programs use the disks']
         .filter(Boolean).join(', ')
   return (
     <Link
@@ -25,6 +25,7 @@ export function ScanStatus() {
     >
       {scan.paused
         ? <Pause aria-hidden className="size-4" />
+        : scan.giving_way ? <Gauge aria-hidden className="size-4" />
         : <RefreshCw aria-hidden className="size-4 animate-spin motion-reduce:animate-none" />}
       <span className="hidden sm:inline">{label}</span>
     </Link>

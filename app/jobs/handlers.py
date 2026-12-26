@@ -32,11 +32,13 @@ class Handlers:
     def __init__(
         self, new_session: Callable[[], Session], settings: Settings, queue: JobQueue,
         should_stop: Callable[[], bool] = lambda: False,
+        on_busy: Callable[[], None] = lambda: None,
     ):
         self.new_session = new_session
         self.settings = settings
         self.queue = queue
         self.should_stop = should_stop
+        self.on_busy = on_busy
 
     def _checkpoint(self) -> None:
         if self.should_stop():
@@ -165,7 +167,8 @@ class Handlers:
             return self._complete(claim)
         try:
             counts = parse_packet_counts(
-                ffprobe.count_packets(self.settings, media.path, self._checkpoint)
+                ffprobe.count_packets(
+                    self.settings, media.path, self._checkpoint, self.on_busy)
             )
         except (ProbeError, OSError) as exc:
             # The file stays classified as it was; only the extra evidence is missing.

@@ -34,7 +34,7 @@ def test_whole_file_is_piped(fake, video):
 
 def test_looks_before_reading(fake, video, monkeypatch):
     looks = []
-    monkeypatch.setattr(pressure, "give_way", lambda: looks.append(1))
+    monkeypatch.setattr(pressure, "give_way", lambda on_busy: looks.append(1))
     count_packets(fake("cat >/dev/null; echo {}"), video)
     assert looks == [1]
 
@@ -63,8 +63,10 @@ class Disk:
 ])
 def test_give_way(monkeypatch, busy_until, least, most):
     disk = Disk(monkeypatch, busy_until)
-    pressure.give_way()
+    told = []
+    pressure.give_way(lambda: told.append(disk.now))
     assert least <= disk.now <= most
+    assert len(told) == pytest.approx(min(busy_until, 30), abs=1.5)
 
 
 def test_rests_where_linux_does_not_tell(monkeypatch, tmp_path):

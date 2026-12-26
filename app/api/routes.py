@@ -264,9 +264,14 @@ def scan_status(s: Db):
         SELECT hostname, started_at, seen_at, seen_at > now() - interval '60 seconds' AS alive
         FROM worker_heartbeat ORDER BY seen_at DESC LIMIT 10
     """)).mappings()]
+    paused = JobQueue().paused(s)
+    # Shown a little longer than each wait, or the notice would flicker.
+    giving_way = not paused and COUNT_PACKETS in jobs and s.scalar(text("""
+        SELECT EXISTS (SELECT 1 FROM worker_heartbeat
+                       WHERE gave_way_at > now() - interval '15 seconds')
+    """))
     # While the scan still finds files, the number waiting says little.
     seconds_left = None
-    paused = JobQueue().paused(s)
     if not paused and SCAN not in jobs and any(w["alive"] for w in workers):
         if PROBE in jobs:
             seconds_left = _seconds_left(s, PROBE, jobs[PROBE], minutes=5, least=20)
@@ -277,6 +282,7 @@ def scan_status(s: Db):
         "last": _columns(last) if last else None,
         "open_jobs": jobs,
         "paused": paused,
+        "giving_way": giving_way,
         "counted": _counted(s) if COUNT_PACKETS in jobs else 0,
         "seconds_left": seconds_left,
         "workers": workers,
