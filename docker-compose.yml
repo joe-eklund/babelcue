@@ -16,6 +16,7 @@ x-environment: &environment
   DATABASE_URL: ${DATABASE_URL:-postgresql://${POSTGRES_USER:-babelcue}:${POSTGRES_PASSWORD:?set it in .env}@db:5432/${POSTGRES_DB:-babelcue}}
   MEDIA_PATHS: ${MEDIA_PATHS:-/media}
   VIDEO_EXTENSIONS: ${VIDEO_EXTENSIONS:-mkv,mp4,m4v,mov,avi,webm,ts,m2ts,wmv,mpg,mpeg}
+  MY_LANGUAGES: ${MY_LANGUAGES:-en}
   # No colon: an empty value turns it off.
   IGNORE_PATTERNS: ${IGNORE_PATTERNS-*-trailer.*}
   STORAGE_PROFILE: ${STORAGE_PROFILE:-local}

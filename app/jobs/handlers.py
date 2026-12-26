@@ -147,8 +147,14 @@ class Handlers:
 
     def count_packets(self, claim: Claim) -> None:
         with self.new_session() as s:
+            # Changed settings can make the count pointless while it waits.
             media = s.get(MediaFile, claim.file_id)
-        if media is None or media.missing_since is not None:
+            result = classify_file(s, self.settings, claim.file_id) if media else None
+            s.rollback()
+            media = s.get(MediaFile, claim.file_id)
+        if media is None or media.missing_since is not None or not (
+            result and result.needs_packet_count
+        ):
             return self._complete(claim)
         try:
             counts = parse_packet_counts(ffprobe.count_packets(self.settings, media.path))
@@ -192,8 +198,15 @@ class Handlers:
                 raise Interrupted
             with self.new_session() as s:
                 lock_files(s, batch)
-                for file_id in batch:
-                    classify_file(s, self.settings, file_id)
+                unclear = [
+                    file_id for file_id in batch
+                    if (result := classify_file(s, self.settings, file_id))
+                    and result.needs_packet_count
+                ]
                 refresh_files(s, batch)
+                if self.settings.count_packets_enabled:
+                    self.queue.enqueue(
+                        s, COUNT_PACKETS, unclear, PRIORITY_LOW, "tracks without statistics"
+                    )
                 s.commit()
         self._complete(claim)

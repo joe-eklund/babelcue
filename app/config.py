@@ -8,6 +8,8 @@ from pydantic import Field, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 from sqlalchemy.engine import make_url
 
+from app.classify.languages import normalize
+
 DEFAULT_EXTENSIONS = "mkv,mp4,m4v,mov,avi,webm,ts,m2ts,wmv,mpg,mpeg"
 
 
@@ -18,6 +20,7 @@ class Settings(BaseSettings):
     media_paths: str = "/media"
     video_extensions: str = DEFAULT_EXTENSIONS
     ignore_patterns: str = "*-trailer.*"
+    my_languages: str = "en"
     storage_profile: Literal["local", "network"] = "local"
     scan_interval_minutes: int = Field(360, ge=0)
     count_packets_enabled: bool = True
@@ -45,6 +48,20 @@ class Settings(BaseSettings):
     def _blank_is_default(cls, value):
         # Compose passes unset optional variables through as empty strings.
         return None if value == "" else value
+
+    @field_validator("my_languages")
+    @classmethod
+    def _known_languages(cls, value: str) -> str:
+        codes = []
+        for name in filter(None, (part.strip() for part in value.split(","))):
+            if not (code := normalize(name)):
+                raise ValueError(f"'{name}' is not a language code such as 'en'")
+            codes.append(code)
+        return ",".join(dict.fromkeys(codes)) or "en"
+
+    @property
+    def languages(self) -> list[str]:
+        return self.my_languages.split(",")
 
     @property
     def is_network(self) -> bool:
@@ -90,7 +107,7 @@ class Settings(BaseSettings):
         from app.classify.rules import LOGIC_VERSION
 
         return (
-            f"{LOGIC_VERSION}:{self.forced_max_ratio}:"
+            f"{LOGIC_VERSION}:{self.my_languages}:{self.forced_max_ratio}:"
             f"{self.forced_min_frames}:{self.forced_min_bytes}"
         )
 
@@ -99,6 +116,7 @@ class Settings(BaseSettings):
         return {
             "DATABASE_URL": make_url(self.database_url).render_as_string(hide_password=True),
             "MEDIA_PATHS": self.roots,
+            "MY_LANGUAGES": self.languages,
             "VIDEO_EXTENSIONS": sorted(self.extensions),
             "IGNORE_PATTERNS": self.ignored_names,
             "STORAGE_PROFILE": self.storage_profile,

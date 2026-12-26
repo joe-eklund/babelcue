@@ -252,6 +252,33 @@ def test_changed_thresholds_reclassify_without_probing(s, library, make_worker):
     assert drain(worker, [RECLASSIFY]) == 0
 
 
+def test_changed_languages_update_results_and_counts(s, library, make_worker):
+    library.video("A (2001).mkv", audio=("chi",), statistics=False,
+                  subs=[Sub(language="chi", events=70), Sub(language="chi", events=4), Sub()])
+    scan(make_worker())
+    drain(make_worker())
+    assert statuses(s)["A (2001).mkv"] == "OK_TAGGED"
+    assert drain(make_worker(), [COUNT_PACKETS]) == 0  # Chinese tracks do not matter
+
+    chinese = make_worker(my_languages="zh")
+    chinese._queue_reclassify()
+    assert drain(chinese, [RECLASSIFY]) == 1
+    assert statuses(s)["A (2001).mkv"] == "DERIVABLE"
+    english = make_worker()
+    english._queue_reclassify()
+    assert drain(english, [RECLASSIFY]) == 1
+    # The count was queued for Chinese, and is skipped now that nobody needs it.
+    assert drain(english, [COUNT_PACKETS]) == 1
+    s.rollback()
+    assert not s.scalar(select(func.count()).where(SubtitleTrack.stats_source == "packet_count"))
+
+    chinese._queue_reclassify()
+    assert drain(chinese, [RECLASSIFY]) == 1
+    assert drain(chinese, [COUNT_PACKETS]) == 1
+    assert statuses(s)["A (2001).mkv"] == "FIXABLE_UNTAGGED"
+    check_rollups(s)
+
+
 @pytest.mark.parametrize("profile", ["local", "network"])
 def test_transient_errors(s, library, make_worker, monkeypatch, profile):
     library.video("A (2001).mkv")
