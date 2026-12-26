@@ -21,31 +21,29 @@ jobs:
   scout:
     if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-24.04
+    env:
+      IMAGE: ${{ secrets.DOCKERHUB_USERNAME }}/${{ github.event.repository.name }}:edge
     permissions:
       contents: write # the badge
       security-events: write
     steps:
       - uses: actions/checkout@v7
-      - uses: docker/scout-action@v1
-        with:
-          command: cves
-          image: registry://docker.io/${{ secrets.DOCKERHUB_USERNAME }}/${{ github.event.repository.name }}:edge
-          platform: linux/amd64
-          # Leave out what Docker has examined and found not to be affected.
-          only-vex-affected: true
-          vex-author: <.*@docker.com>
-          sarif-file: scout.sarif
-          summary: true
-          write-comment: false
-          dockerhub-user: ${{ secrets.DOCKERHUB_USERNAME }}
-          dockerhub-password: ${{ secrets.DOCKERHUB_TOKEN }}
+      # Not docker/scout-action: its download often fails (docker/scout-action#116).
+      # The two VEX options leave out what Docker has examined and found not to be affected.
+      - run: |
+          docker run --rm --user "$(id -u)" --env HOME=/tmp --volume "$PWD:/report" \
+            --env DOCKER_SCOUT_HUB_USER --env DOCKER_SCOUT_HUB_PASSWORD \
+            docker/scout-cli:latest cves "registry://docker.io/$IMAGE" --platform linux/amd64 \
+            --only-vex-affected --vex-author '<.*@docker.com>' \
+            --format sarif --output /report/scout.sarif
+        env:
+          DOCKER_SCOUT_HUB_USER: ${{ secrets.DOCKERHUB_USERNAME }}
+          DOCKER_SCOUT_HUB_PASSWORD: ${{ secrets.DOCKERHUB_TOKEN }}
       - run: |
           mkdir "$RUNNER_TEMP/badges"
           python3 scripts/cve_badge.py scout.sarif "$IMAGE" \
             "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" "$RUNNER_TEMP/badges"
           tail -n +1 "$RUNNER_TEMP"/badges/*
-        env:
-          IMAGE: ${{ secrets.DOCKERHUB_USERNAME }}/${{ github.event.repository.name }}:edge
       - uses: github/codeql-action/upload-sarif@v4
         with:
           sarif_file: scout.sarif
