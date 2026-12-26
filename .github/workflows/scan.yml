@@ -30,13 +30,21 @@ jobs:
       - uses: actions/checkout@v7
       # Not docker/scout-action: its download often fails (docker/scout-action#116).
       # The two VEX options leave out what Docker has examined and found not to be affected.
+      # Docker keeps those statements at dhi.io, so without that login they are not applied.
       - run: |
-          docker run --rm --user "$(id -u)" --tmpfs /tmp:mode=1777 --env HOME=/tmp \
-            --volume "$PWD:/report" \
-            --env DOCKER_SCOUT_HUB_USER --env DOCKER_SCOUT_HUB_PASSWORD \
+          export DOCKER_CONFIG="$RUNNER_TEMP/scout/.docker"
+          mkdir -p "$DOCKER_CONFIG"
+          for registry in docker.io dhi.io; do
+            echo "$DOCKER_SCOUT_HUB_PASSWORD" |
+              docker login "$registry" --username "$DOCKER_SCOUT_HUB_USER" --password-stdin
+          done
+          docker run --rm --user "$(id -u)" --tmpfs /tmp:mode=1777 \
+            --volume "$RUNNER_TEMP/scout:/home/scout" --env HOME=/home/scout \
+            --volume "$PWD:/report" --env DOCKER_SCOUT_HUB_USER --env DOCKER_SCOUT_HUB_PASSWORD \
             docker/scout-cli:latest cves "registry://docker.io/$IMAGE" --platform linux/amd64 \
             --only-vex-affected --vex-author '<.*@docker.com>' \
             --format sarif --output /report/scout.sarif
+          rm -r "$RUNNER_TEMP/scout"
         env:
           DOCKER_SCOUT_HUB_USER: ${{ secrets.DOCKERHUB_USERNAME }}
           DOCKER_SCOUT_HUB_PASSWORD: ${{ secrets.DOCKERHUB_TOKEN }}
