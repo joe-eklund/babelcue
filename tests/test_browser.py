@@ -126,6 +126,7 @@ def test_scan_from_the_button(page, library, make_worker):
     assert drain(worker) == 1
     expect(page.get_by_role("heading", name=re.compile("^Last scan finished"))).to_be_visible()
     expect(page.get_by_text("1 of 1 files read · 1 new")).to_be_visible()
+    expect(page.get_by_text(re.compile(r"^Next scan .*\d"))).to_be_visible()
 
 
 @pytest.mark.usefixtures("data")

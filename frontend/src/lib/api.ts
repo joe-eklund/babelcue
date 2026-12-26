@@ -108,6 +108,8 @@ export interface ScanStatus {
     files_seen: number; files_new: number; files_changed: number; files_missing: number
     files_skipped: number; warnings: string[]; started_at: string; finished_at: string | null
   } | null
+  automatic: boolean
+  next_scan_at: string | null
   open_jobs: Record<string, number>
   counted: number
   seconds_left: number | null
