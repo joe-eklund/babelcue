@@ -2,7 +2,7 @@
 # Base images are pinned by multi-arch digest (amd64 and arm64).
 # Pulling from dhi.io needs a free Docker account: podman login dhi.io
 
-FROM dhi.io/node:24-debian13-dev@sha256:0706c1a0f58ac8c187878904b10df0f2df06b066a997e97759da7130c334212e AS frontend
+FROM dhi.io/node:24-debian13-dev@sha256:6177fa08a215a509f47d88df1d21aa1434226e7219f27ca0d584bbe7d94bf985 AS frontend
 WORKDIR /build
 COPY frontend/package.json frontend/package-lock.json ./
 RUN npm ci --no-audit --no-fund
