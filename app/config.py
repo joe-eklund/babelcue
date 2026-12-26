@@ -3,6 +3,7 @@
 from fnmatch import fnmatchcase
 from functools import lru_cache
 from typing import Literal
+from zoneinfo import available_timezones
 
 from pydantic import Field, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -38,6 +39,8 @@ class Settings(BaseSettings):
     forced_min_frames: int = Field(3, ge=1)
     forced_min_bytes: int = Field(100, ge=1)
 
+    tz: str = ""  # empty: the time zone of each browser
+
     static_dir: str = "frontend/dist"
     ffprobe_path: str = "ffprobe"
 
@@ -58,6 +61,14 @@ class Settings(BaseSettings):
                 raise ValueError(f"'{name}' is not a language code such as 'en'")
             codes.append(code)
         return ",".join(dict.fromkeys(codes)) or "en"
+
+    @field_validator("tz")
+    @classmethod
+    def _known_time_zone(cls, value: str) -> str:
+        value = value.strip()
+        if value and value not in available_timezones():
+            raise ValueError(f"'{value}' is not a time zone such as 'America/Los_Angeles'")
+        return value
 
     @property
     def languages(self) -> list[str]:
@@ -123,6 +134,7 @@ class Settings(BaseSettings):
             "PROBE_CONCURRENCY": self.effective_probe_concurrency,
             "PROBE_TIMEOUT_SECONDS": self.effective_probe_timeout,
             "SCAN_INTERVAL_MINUTES": self.scan_interval_minutes,
+            "TZ": self.tz or "Not set: your browser's time zone",
             "COUNT_PACKETS_ENABLED": self.count_packets_enabled,
             "COUNT_PACKETS_TIMEOUT_SECONDS": self.count_packets_timeout_seconds,
             "JOB_LEASE_SECONDS": self.job_lease_seconds,

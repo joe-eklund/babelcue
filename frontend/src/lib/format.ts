@@ -80,8 +80,20 @@ export function timeLeft(seconds: number): string {
   return `about ${Math.round(minutes / 60)} hours left`
 }
 
-export const dateTime = (iso: string) =>
-  new Date(iso).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })
+const style = { dateStyle: 'medium', timeStyle: 'short' } as const
+
+/** In the time zone set with TZ, because some browsers report UTC for privacy. */
+function dateFormat() {
+  const timeZone = document.querySelector<HTMLMetaElement>('meta[name="time-zone"]')?.content || undefined
+  try {
+    return new Intl.DateTimeFormat(undefined, { ...style, timeZone })
+  } catch {
+    return new Intl.DateTimeFormat(undefined, style) // a zone this browser does not know
+  }
+}
+const dates = dateFormat()
+
+export const dateTime = (iso: string) => dates.format(new Date(iso))
 
 export const episodeCode = (season: number | null, episode: number | null) =>
   episode === null
