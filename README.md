@@ -1,6 +1,8 @@
 <!-- This logo has its own background, so it suits light and dark themes without a script. -->
 <img src="docs/babelcue-brand/logo-on-navy.svg" alt="Babelcue" width="320">
 
+[![Known vulnerabilities in the image](https://img.shields.io/endpoint?url=https%3A%2F%2Fraw.githubusercontent.com%2Fjoe-eklund%2Fbabelcue%2Fbadges%2Fvulnerabilities.json)](https://github.com/joe-eklund/babelcue/actions/workflows/scan.yml)
+
 Babelcue scans a video library, finds files that lack forced subtitles, and shows them in a
 dashboard. It never changes your media: the folder is mounted read-only.
 
@@ -152,6 +154,9 @@ With Podman, the last step is
 `podman-compose -f docker-compose.yml -f compose.podman.yml up -d --build --force-recreate`.
 
 ### Security scans
+
+[Docker Scout](https://docs.docker.com/scout/) checks the `edge` image for known vulnerabilities after
+every change and once a day. The badge at the top shows the result.
 
 A scanner may report CVE-2025-47273 and CVE-2026-59890 for `setuptools` 70.3.0. Both are false alarms.
 The [Docker Hardened Image for Python](https://hub.docker.com/hardened-images/catalog/dhi/python) that

@@ -176,3 +176,12 @@ jobs:
           for tag in $TAGS; do args+=(-t "$IMAGE:$tag"); done
           docker buildx imagetools create "${args[@]}" "$IMAGE@$AMD64" "$IMAGE@$ARM64"
           for tag in $TAGS; do docker buildx imagetools inspect "$IMAGE:$tag"; done
+
+  scan:
+    needs: publish
+    if: github.ref == 'refs/heads/master'
+    permissions:
+      contents: write
+      security-events: write
+    uses: ./.github/workflows/scan.yml
+    secrets: inherit
