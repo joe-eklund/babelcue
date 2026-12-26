@@ -1,7 +1,11 @@
 <!-- This logo has its own background, so it suits light and dark themes without a script. -->
 <img src="docs/babelcue-brand/logo-on-navy.svg" alt="Babelcue" width="320">
 
+[![Build status](https://img.shields.io/github/actions/workflow/status/joe-eklund/babelcue/ci.yml?branch=master&label=build)](https://github.com/joe-eklund/babelcue/actions/workflows/ci.yml?query=branch%3Amaster)
 [![Known vulnerabilities in the image](https://img.shields.io/endpoint?url=https%3A%2F%2Fraw.githubusercontent.com%2Fjoe-eklund%2Fbabelcue%2Fbadges%2Fvulnerabilities.json)](https://github.com/joe-eklund/babelcue/tree/badges)
+[![Docker pulls](https://img.shields.io/docker/pulls/joeeklund/babelcue)](https://hub.docker.com/r/joeeklund/babelcue)
+[![Image size](https://img.shields.io/docker/image-size/joeeklund/babelcue/edge)](https://hub.docker.com/r/joeeklund/babelcue/tags)
+[![License](https://img.shields.io/github/license/joe-eklund/babelcue)](LICENSE)
 
 Babelcue scans a video library, finds files that lack forced subtitles, and shows them in a
 dashboard. It never changes your media: the folder is mounted read-only.
