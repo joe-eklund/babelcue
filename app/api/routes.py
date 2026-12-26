@@ -248,9 +248,13 @@ def scan_status(s: Db):
     jobs = {type_: n for type_, n in s.execute(text(
         "SELECT type, count(*) FROM job WHERE state IN ('queued', 'running') GROUP BY type"
     ))}
+    # The running ones. If there are none, the last one that ran, as a hint to what went wrong.
     workers = [dict(w) for w in s.execute(text("""
         SELECT hostname, started_at, seen_at, seen_at > now() - interval '60 seconds' AS alive
-        FROM worker_heartbeat ORDER BY seen_at DESC LIMIT 10
+        FROM worker_heartbeat
+        WHERE seen_at > now() - interval '60 seconds'
+           OR seen_at = (SELECT max(seen_at) FROM worker_heartbeat)
+        ORDER BY seen_at DESC LIMIT 10
     """)).mappings()]
     # While the scan still finds files, the number waiting says little.
     seconds_left = None

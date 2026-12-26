@@ -2,6 +2,7 @@
 
 import os
 import threading
+import time
 
 import pytest
 from sqlalchemy import func, select, text
@@ -387,6 +388,28 @@ def test_parallel_probes_of_one_series_keep_the_rollup_right(s, library, make_wo
     row = s.execute(text("SELECT file_count, pending_count, n_error FROM title_rollup")).one()
     assert tuple(row) == (24, 0, 24)
     check_rollups(s)
+
+
+def test_a_stopped_worker_leaves_no_entry(s, make_worker):
+    def entries():
+        s.rollback()
+        return s.scalars(text("SELECT hostname FROM worker_heartbeat")).all()
+
+    s.execute(text("INSERT INTO worker_heartbeat (worker_id, hostname) VALUES ('w', 'other')"))
+    s.commit()
+    worker = make_worker()
+    thread = threading.Thread(target=worker.run)
+    thread.start()
+    try:
+        deadline = time.monotonic() + 10
+        while len(entries()) < 2 and time.monotonic() < deadline:
+            time.sleep(0.05)
+        assert sorted(entries()) == sorted(["other", worker.hostname])
+    finally:
+        worker.stop.set()
+        thread.join(15)
+    assert not thread.is_alive()
+    assert entries() == ["other"]
 
 
 def test_periodic_scan(s, make_worker):
