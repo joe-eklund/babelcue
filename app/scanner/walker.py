@@ -1,7 +1,7 @@
 """Directory walk. Reads names, sizes and mtimes only; never opens a file."""
 
 import os
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from dataclasses import dataclass, field
 
 from app.scanner import sidecars
@@ -29,6 +29,7 @@ class Walk:
 
     root: str
     extensions: frozenset[str]
+    is_ignored: Callable[[str], bool]
     unreadable: list[str] = field(default_factory=list)  # folders and files
     bad_names: list[str] = field(default_factory=list)
 
@@ -44,7 +45,7 @@ class Walk:
                 continue
             folders, videos, subtitles = [], {}, {}
             for entry in listing:
-                if entry.name.startswith("."):
+                if entry.name.startswith(".") or self.is_ignored(entry.name):
                     continue
                 if not _is_utf8(entry.name):
                     self.bad_names.append(os.fsencode(entry.path).decode("utf-8", "replace"))
@@ -84,14 +85,18 @@ class Walk:
         return any(path == u or path.startswith(u.rstrip("/") + "/") for u in self.unreadable)
 
 
-def sidecars_of(video_path: str, extensions: frozenset[str]) -> tuple[list[str], str]:
+def sidecars_of(
+    video_path: str, extensions: frozenset[str], is_ignored: Callable[[str], bool],
+) -> tuple[list[str], str]:
     """Current sidecar paths of one video, with their signature."""
     folder = os.path.dirname(video_path)
     videos, subtitles = [], {}
     with os.scandir(folder) as entries:
         for entry in entries:
             ext = os.path.splitext(entry.name)[1].lower()
-            if entry.name.startswith(".") or not _is_utf8(entry.name):
+            if (
+                entry.name.startswith(".") or is_ignored(entry.name) or not _is_utf8(entry.name)
+            ):
                 continue
             if ext in extensions:
                 videos.append(entry.name)

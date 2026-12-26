@@ -170,6 +170,12 @@ Good to know:
   work best; anything else is listed as "Unsorted", grouped by folder.
 - A file is read again only when it or its sidecar files change. If a library folder is empty or
   unreadable, its files are kept, because that is what an unmounted share looks like.
+- Trailers named like `Movie (2010)-trailer.mkv` are skipped. `IGNORE_PATTERNS` in `.env` changes which
+  files and folders are. After you change it, press **Rescan**.
+- The last part of a scan is "Counting subtitle lines". Most files say how many lines each
+  subtitle track has. Files that do not, and have several tracks in one language, are read completely, one
+  at a time, to find a track with far fewer lines than the others: probably the forced one. This can take hours in a large library, but the results so
+  far are already usable. `COUNT_PACKETS_ENABLED=false` turns it off.
 - Symbolic links to folders are not followed.
 - With several filters on, the numbers beside the filter options can count a series whose matching
   properties belong to different episodes. The list itself is exact.

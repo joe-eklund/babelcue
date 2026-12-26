@@ -97,7 +97,9 @@ class Handlers:
         try:
             info = os.stat(path)
             result = parse(ffprobe.probe(self.settings, path), path)
-            names, signature = sidecars_of(path, self.settings.extensions)
+            names, signature = sidecars_of(
+                path, self.settings.extensions, self.settings.is_ignored
+            )
             for name in names:
                 sidecar = describe(path, name)
                 add_statistics(sidecar)

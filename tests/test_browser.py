@@ -156,6 +156,28 @@ def test_progress_on_every_page(page, s):
     assert_header_fits(page, 320)
 
 
+@pytest.mark.usefixtures("data")
+def test_counting_is_shown_as_a_running_scan(page, s):
+    s.execute(text("""
+        INSERT INTO scan_run (state, started_at, finished_at)
+        VALUES ('done', now() - interval '20 minutes', now() - interval '10 minutes')"""))
+    s.execute(text("""
+        INSERT INTO job (type, state, priority, file_id, created_at, finished_at)
+        SELECT 'COUNT_PACKETS', CASE WHEN g > 5 THEN 'queued' ELSE 'done' END, 90, g,
+            now() - interval '10 minutes',
+            CASE WHEN g <= 5 THEN now() - make_interval(mins => g) END
+        FROM generate_series(1, 7) g"""))
+    s.execute(text("INSERT INTO worker_heartbeat (worker_id, hostname) VALUES ('w', 'h')"))
+    s.commit()
+    page.goto("/")
+    expect(page.get_by_role("heading", name="Counting subtitle lines")).to_be_visible()
+    expect(page.get_by_text("5 of 7 files counted · about 2 minutes left")).to_be_visible()
+    expect(page.get_by_role("progressbar")).to_have_attribute("aria-valuenow", "71")
+    page.get_by_role("link", name="Settings").click()
+    status = page.get_by_role("link", name="Scanning: 2 files left to count subtitle lines in")
+    expect(status).to_be_visible()
+
+
 def test_theme_is_kept(page):
     page.goto("/")
     root = page.locator("html")

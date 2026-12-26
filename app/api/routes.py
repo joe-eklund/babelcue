@@ -18,7 +18,7 @@ from app.api.query import SORTS, Filters
 from app.classify.languages import normalize
 from app.classify.store import classify_file, refresh_files
 from app.config import Settings, get_settings
-from app.jobs.queue import PRIORITY_USER, PROBE, SCAN, JobQueue
+from app.jobs.queue import COUNT_PACKETS, PRIORITY_USER, PROBE, SCAN, JobQueue
 from app.models import (
     STATUSES,
     AudioTrack,
@@ -222,14 +222,24 @@ def start_scan(s: Db):
     return {"queued": bool(added)}
 
 
-def _seconds_left(s: Session, waiting: int) -> int | None:
-    """Time to read the waiting files at the speed of the last five minutes.
-    None until enough files were read to tell."""
+def _seconds_left(s: Session, type_: str, waiting: int, minutes: int, least: int) -> int | None:
+    """Time for the waiting jobs at the speed of the last minutes. None until enough
+    were finished to tell."""
     done, seconds = s.execute(text("""
         SELECT count(*), extract(epoch FROM now() - min(finished_at)) FROM job
-        WHERE type = 'PROBE' AND finished_at > now() - interval '5 minutes'
-    """)).one()
-    return round(waiting * float(seconds) / done) if done >= 20 and seconds >= 20 else None
+        WHERE type = :type AND finished_at > now() - make_interval(mins => :minutes)
+    """), {"type": type_, "minutes": minutes}).one()
+    return round(waiting * float(seconds) / done) if done >= least and seconds >= 20 else None
+
+
+def _counted(s: Session) -> int:
+    """Packet counts finished since the oldest waiting one was queued: the progress of
+    this round, even when another scan starts meanwhile."""
+    return s.scalar(text("""
+        SELECT count(*) FROM job WHERE type = 'COUNT_PACKETS' AND finished_at >= (
+            SELECT min(created_at) FROM job
+            WHERE type = 'COUNT_PACKETS' AND state IN ('queued', 'running'))
+    """))
 
 
 @router.get("/scan")
@@ -243,11 +253,18 @@ def scan_status(s: Db):
         FROM worker_heartbeat ORDER BY seen_at DESC LIMIT 10
     """)).mappings()]
     # While the scan still finds files, the number waiting says little.
-    can_tell = PROBE in jobs and SCAN not in jobs and any(w["alive"] for w in workers)
+    seconds_left = None
+    if SCAN not in jobs and any(w["alive"] for w in workers):
+        if PROBE in jobs:
+            seconds_left = _seconds_left(s, PROBE, jobs[PROBE], minutes=5, least=20)
+        elif COUNT_PACKETS in jobs:  # whole files, so far fewer of them
+            seconds_left = _seconds_left(
+                s, COUNT_PACKETS, jobs[COUNT_PACKETS], minutes=60, least=5)
     return {
         "last": _columns(last) if last else None,
         "open_jobs": jobs,
-        "seconds_left": _seconds_left(s, jobs[PROBE]) if can_tell else None,
+        "counted": _counted(s) if COUNT_PACKETS in jobs else 0,
+        "seconds_left": seconds_left,
         "workers": workers,
     }
 

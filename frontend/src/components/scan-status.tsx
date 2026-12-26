@@ -7,14 +7,15 @@ import { number, timeLeft } from '@/lib/format'
 export function ScanStatus() {
   const scan = useScan().data
   const { pathname } = useLocation()
-  const waiting = scan?.open_jobs.PROBE ?? 0
+  const probing = scan?.open_jobs.PROBE ?? 0
+  const waiting = probing || (scan?.open_jobs.COUNT_PACKETS ?? 0)
   const walking = !!scan?.open_jobs.SCAN
   if (pathname === '/' || !(walking || waiting) || !scan?.workers.some((w) => w.alive)) return null
 
   const label = walking ? 'Scanning' : `${number(waiting)} left`
   const details = walking
     ? 'Scanning: looking for files'
-    : [`Scanning: ${number(waiting)} files left to read`, scan.seconds_left !== null && timeLeft(scan.seconds_left)]
+    : [`Scanning: ${number(waiting)} ${probing ? 'files left to read' : 'files left to count subtitle lines in'}`, scan.seconds_left !== null && timeLeft(scan.seconds_left)]
         .filter(Boolean).join(', ')
   return (
     <Link
