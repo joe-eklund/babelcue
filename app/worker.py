@@ -10,7 +10,7 @@ import time
 import uuid
 from datetime import timedelta
 
-from sqlalchemy import exists, func, select, text
+from sqlalchemy import exists, func, select, text, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.exc import OperationalError
 
@@ -43,9 +43,29 @@ class Worker:
         self.id = f"{self.hostname}:{os.getpid()}:{uuid.uuid4().hex[:8]}"
         self.queue = JobQueue(settings.job_lease_seconds, settings.job_max_attempts)
         self.stop = threading.Event()
-        self.handlers = Handlers(new_session, settings, self.queue, self.stop.is_set)
+        self.handlers = Handlers(
+            new_session, settings, self.queue, self._should_stop, self._gave_way)
+        self._told_at = float("-inf")
         self._active: dict[Claim, float | None] = {}  # claim -> renewal deadline
         self._lock = threading.Lock()
+
+    def _should_stop(self) -> bool:
+        if self.stop.is_set():
+            return True
+        with self.new_session() as s:
+            return self.queue.paused(s)
+
+    def _gave_way(self) -> None:
+        """Let the pages show it. Called every second, which is more often than they need."""
+        if time.monotonic() - self._told_at < 5:
+            return
+        self._told_at = time.monotonic()
+        with self.new_session() as s:
+            s.execute(
+                update(WorkerHeartbeat).where(WorkerHeartbeat.worker_id == self.id)
+                .values(gave_way_at=func.now())
+            )
+            s.commit()
 
     def run_one(self, types: list[str]) -> bool:
         """Claim and run one job. Returns False if there was nothing to do."""
@@ -127,7 +147,7 @@ class Worker:
 
     def _scan_is_due(self, s) -> bool:
         minutes = self.settings.scan_interval_minutes
-        if not minutes:
+        if not minutes or self.queue.paused(s):
             return False
         # Counted from the end of the last scan, and only once the files it found are read.
         # Otherwise a scan that outlasts the interval would be followed by another at once.

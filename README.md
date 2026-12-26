@@ -103,6 +103,10 @@ new or changed files are read again, so a rescan is much quicker than the first 
 The time counts from the end of the last scan, and a rescan waits until every file found is read.
 The overview shows when the next one starts.
 
+**Pause**, next to it, stops all reading until you press **Continue**, also after a restart. Automatic
+rescans wait too. Files that were read stay read; only a file whose subtitle lines are being counted
+starts over.
+
 To change how often it runs, set the minutes in `.env` and start the stack again. `1440` is once a day,
 and `0` turns automatic rescans off.
 
@@ -205,7 +209,9 @@ Good to know:
 - The last part of a scan is "Counting subtitle lines". Most files say how many lines each
   subtitle track has. Files that do not, and have several tracks in one language, are read completely, one
   at a time, to find a track with far fewer lines than the others: probably the forced one. This can take hours in a large library, but the results so
-  far are already usable. `COUNT_PACKETS_ENABLED=false` turns it off.
+  far are already usable. It uses the time that other programs leave the
+  disks free: nearly all of it when they are quiet, very little when they are busy. The overview then says so. `COUNT_PACKETS_ENABLED=false` turns it off. If the rest
+  of a scan is too heavy, set `PROBE_CONCURRENCY=1`.
 - Symbolic links to folders are not followed.
 - With several filters on, the numbers beside the filter options can count a series whose matching
   properties belong to different episodes. The list itself is exact.

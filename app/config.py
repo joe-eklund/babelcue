@@ -75,6 +75,11 @@ class Settings(BaseSettings):
     def effective_probe_timeout(self) -> int:
         return self.probe_timeout_seconds or (180 if self.is_network else 60)
 
+    def count_packets_timeout(self, size: int) -> float:
+        """Giving way to other programs takes time, so only an average below 0.2 MB per
+        second counts as stuck."""
+        return self.count_packets_timeout_seconds + size / 200_000
+
     @property
     def roots(self) -> list[str]:
         paths = (p.strip() for p in self.media_paths.split(","))

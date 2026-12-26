@@ -261,9 +261,20 @@ class ScanRun(Base):
     finished_at: Mapped[datetime | None]
 
 
+class ScanPause(Base):
+    """At most one row; none means that scans were never paused."""
+
+    __tablename__ = "scan_pause"
+    __table_args__ = (CheckConstraint("id = 1", name="ck_scan_pause_one_row"),)
+    id: Mapped[int] = mapped_column(primary_key=True, autoincrement=False, server_default="1")
+    paused: Mapped[bool]
+    changed_at: Mapped[datetime] = mapped_column(server_default=func.now())
+
+
 class WorkerHeartbeat(Base):
     __tablename__ = "worker_heartbeat"
     worker_id: Mapped[str] = mapped_column(primary_key=True)
     hostname: Mapped[str]
     started_at: Mapped[datetime] = mapped_column(server_default=func.now())
     seen_at: Mapped[datetime] = mapped_column(server_default=func.now())
+    gave_way_at: Mapped[datetime | None]  # to other programs that use the disks

@@ -21,7 +21,7 @@ MAX_WARNINGS = 100
 
 
 class Interrupted(Exception):
-    """The worker is shutting down; the scan starts again later."""
+    """The worker is shutting down or scans were paused; the job starts again later."""
 
 
 class Scanner:

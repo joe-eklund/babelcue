@@ -32,18 +32,27 @@ class Handlers:
     def __init__(
         self, new_session: Callable[[], Session], settings: Settings, queue: JobQueue,
         should_stop: Callable[[], bool] = lambda: False,
+        on_busy: Callable[[], None] = lambda: None,
     ):
         self.new_session = new_session
         self.settings = settings
         self.queue = queue
         self.should_stop = should_stop
+        self.on_busy = on_busy
+
+    def _checkpoint(self) -> None:
+        if self.should_stop():
+            raise Interrupted
 
     def timeout(self, claim: Claim) -> float | None:
         """After this long the lease is no longer renewed (a hung mount, say)."""
-        return {
-            PROBE: self.settings.effective_probe_timeout + 120.0,
-            COUNT_PACKETS: self.settings.count_packets_timeout_seconds + 120.0,
-        }.get(claim.type)
+        if claim.type == PROBE:
+            return self.settings.effective_probe_timeout + 120.0
+        if claim.type == COUNT_PACKETS:
+            with self.new_session() as s:
+                size = s.scalar(select(MediaFile.size).where(MediaFile.id == claim.file_id))
+            return self.settings.count_packets_timeout(size or 0) + 120.0
+        return None
 
     def run(self, claim: Claim) -> None:
         {
@@ -157,8 +166,11 @@ class Handlers:
         ):
             return self._complete(claim)
         try:
-            counts = parse_packet_counts(ffprobe.count_packets(self.settings, media.path))
-        except ProbeError as exc:
+            counts = parse_packet_counts(
+                ffprobe.count_packets(
+                    self.settings, media.path, self._checkpoint, self.on_busy)
+            )
+        except (ProbeError, OSError) as exc:
             # The file stays classified as it was; only the extra evidence is missing.
             with self.new_session() as s:
                 self.queue.fail(s, claim, str(exc))
@@ -194,8 +206,7 @@ class Handlers:
                 .order_by(Classification.file_id)
             ).all()
         for batch in batched(ids, 200):
-            if self.should_stop():
-                raise Interrupted
+            self._checkpoint()
             with self.new_session() as s:
                 lock_files(s, batch)
                 unclear = [

@@ -12,7 +12,7 @@ from app.classify.store import ROLLUP_SELECT
 from app.config import Settings
 from app.jobs.queue import COUNT_PACKETS, PROBE, RECLASSIFY, SCAN, JobQueue, LostLease
 from app.models import Job, MediaFile, ScanRun, SubtitleTrack
-from app.probe import ffprobe
+from app.probe import ffprobe, pressure
 from app.scanner import scan as scan_module
 from app.scanner.scan import Interrupted, Scanner
 from tests.media import Sub, srt
@@ -468,3 +468,95 @@ def test_rescan_waits_until_the_found_files_are_read(s, library, make_worker):
 
 def test_rescans_every_six_hours_by_default():
     assert Settings().scan_interval_minutes == 360
+
+
+def pause(paused=True):
+    with db.session() as s:
+        JobQueue().set_paused(s, paused)
+        s.commit()
+
+
+def open_jobs(s):
+    s.rollback()
+    return s.execute(text("SELECT type, state, attempts, locked_by FROM job "
+                          "WHERE state IN ('queued', 'running')")).all()
+
+
+def test_nothing_starts_while_paused(s, library, make_worker):
+    library.text("A (2001).mkv", "broken")
+    worker = make_worker(scan_interval_minutes=5)
+    pause()
+    worker.maintain()
+    assert open_jobs(s) == []  # no periodic scan either
+    worker.queue.enqueue(s, SCAN)
+    s.commit()
+    everything = [SCAN, RECLASSIFY, PROBE, COUNT_PACKETS]
+    assert drain(make_worker(), everything) == 0  # also after a restart
+    pause(False)
+    assert drain(worker, everything) == 2
+
+
+def test_pause_during_the_walk(s, library, make_worker, monkeypatch):
+    for name in ("A (2001).mkv", "B (2002).mkv", "C (2003).mkv"):
+        library.text(name, "broken")
+    monkeypatch.setattr(scan_module, "BATCH", 1)
+    store = Scanner._store
+    monkeypatch.setattr(Scanner, "_store", lambda *args: (store(*args), pause()))
+    worker = make_worker()
+    scan(worker)
+    s.rollback()
+    assert s.scalar(select(func.count()).select_from(MediaFile)) == 1
+    assert s.scalar(select(ScanRun.state)) == "interrupted"
+    assert ("SCAN", "queued", 0, None) in open_jobs(s)
+
+    monkeypatch.setattr(Scanner, "_store", store)
+    pause(False)
+    assert drain(worker, [SCAN]) == 1
+    s.rollback()
+    assert s.scalar(select(func.count()).select_from(MediaFile)) == 3
+    assert s.scalar(text("SELECT count(*) FROM media_file WHERE missing_since IS NOT NULL")) == 0
+
+
+def test_pause_while_counting(s, library, make_worker, monkeypatch):
+    library.video("A (2001).mkv", subs=[Sub(events=70), Sub(events=4)], statistics=False)
+    worker = make_worker()
+    scan(worker)
+    drain(worker)
+    give_way = pressure.give_way
+    monkeypatch.setattr(pressure, "give_way", lambda on_busy: pause())
+    assert worker.run_one([COUNT_PACKETS])
+    assert open_jobs(s) == [("COUNT_PACKETS", "queued", 0, None)]
+
+    monkeypatch.setattr(pressure, "give_way", give_way)
+    assert drain(worker, [COUNT_PACKETS]) == 0
+    pause(False)
+    assert drain(worker, [COUNT_PACKETS]) == 1
+    assert open_jobs(s) == []
+    assert s.scalar(select(func.count()).where(SubtitleTrack.stats_source == "packet_count")) == 2
+
+
+def test_giving_way_is_shown(s, client, library, make_worker, monkeypatch):
+    library.video("A (2001).mkv", subs=[Sub(events=70), Sub(events=4)], statistics=False)
+    worker = make_worker()
+    worker.maintain()
+    scan(worker)
+    drain(worker)
+    seen = []
+
+    def shown():
+        return client.get("/api/scan").json()["giving_way"]
+
+    def give_way(on_busy):
+        seen.append(shown())
+        on_busy()
+        seen.append(shown())
+        s.execute(text("UPDATE worker_heartbeat SET gave_way_at = now() - interval '20 s'"))
+        s.commit()
+        seen.append(shown())
+
+    monkeypatch.setattr(pressure, "give_way", give_way)
+    assert worker.run_one([COUNT_PACKETS])
+    assert seen == [False, True, False]
+    s.execute(text("UPDATE worker_heartbeat SET gave_way_at = now()"))
+    s.commit()
+    assert shown() is False  # nothing is being counted any more

@@ -126,7 +126,13 @@ def test_scan_from_the_button(page, library, make_worker):
     assert drain(worker) == 1
     expect(page.get_by_role("heading", name=re.compile("^Last scan finished"))).to_be_visible()
     expect(page.get_by_text("1 of 1 files read · 1 new")).to_be_visible()
-    expect(page.get_by_text(re.compile(r"^Next scan .*\d"))).to_be_visible()
+    next_scan = page.get_by_text(re.compile(r"^Next scan .*\d"))
+    expect(next_scan).to_be_visible()
+    page.get_by_role("button", name="Pause").click()
+    expect(page.get_by_role("heading", name="Scans are paused")).to_be_visible()
+    expect(next_scan).to_have_count(0)
+    page.get_by_role("button", name="Continue").click()
+    expect(next_scan).to_be_visible()
 
 
 @pytest.mark.usefixtures("data")
@@ -189,3 +195,42 @@ def test_theme_is_kept(page):
     page.reload()
     expect(root).to_have_class(re.compile("dark"))
     expect(page.get_by_role("button", name="Theme: Dark")).to_be_visible()
+
+
+def test_pause_and_continue(page, library, make_worker):
+    library.text("A (2001).mkv", "broken")
+    worker = make_worker()
+    worker.maintain()
+    page.goto("/")
+    page.get_by_role("button", name="Scan library").click()
+    page.get_by_role("button", name="Pause").click()
+    expect(page.get_by_role("heading", name="Scans are paused")).to_be_visible()
+    expect(page.get_by_role("button", name="Scan library")).to_be_disabled()
+    assert drain(worker, [SCAN]) == 0
+
+    page.goto("/titles")
+    paused = page.get_by_role("link", name="Scans are paused")
+    expect(paused).to_have_text("Paused")
+    assert_header_fits(page, 360)
+    paused.click()
+    page.set_viewport_size({"width": 320, "height": 900})
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+    page.get_by_role("button", name="Continue").click()
+    expect(page.get_by_role("heading", name="Scan is queued")).to_be_visible()
+    assert drain(worker, [SCAN]) == 1
+
+
+@pytest.mark.usefixtures("data")
+def test_giving_way_to_other_programs(page, s):
+    s.execute(text("INSERT INTO job (type, file_id, priority) VALUES ('COUNT_PACKETS', 1, 90)"))
+    s.execute(text("INSERT INTO worker_heartbeat (worker_id, hostname, gave_way_at) "
+                   "VALUES ('w', 'h', now() + interval '1 minute')"))
+    s.commit()
+    page.goto("/titles")
+    status = page.get_by_role("link", name=re.compile("^Scanning: 1 .*, giving way to other"))
+    status.click()
+    notice = page.get_by_text("Giving way to other programs")
+    expect(notice).to_be_visible()
+    s.execute(text("UPDATE worker_heartbeat SET gave_way_at = NULL"))
+    s.commit()
+    expect(notice).to_have_count(0)

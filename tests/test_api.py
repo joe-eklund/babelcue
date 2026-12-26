@@ -224,6 +224,11 @@ def test_next_scan_is_when_the_worker_starts_it(client, s, make_worker):
     s.execute(text("DELETE FROM job"))
     s.commit()
 
+    client.put("/api/scan/paused", json={"paused": True})
+    assert next_scan() is None and not worker._scan_is_due(s)
+    client.put("/api/scan/paused", json={"paused": False})
+    assert next_scan() and worker._scan_is_due(s)
+
     conf = Settings(scan_interval_minutes=0)
     assert next_scan() is None
     assert client.get("/api/scan").json()["automatic"] is False
@@ -296,3 +301,26 @@ def test_overrides_survive_a_rescan(client, s, library, make_worker):
     media = client.get("/api/files/1").json()["file"]
     assert (media["mtime_ns"], media["status"], media["dismissed"]) == (7, "NOT_APPLICABLE", True)
     check_rollups(s)
+
+
+def test_pause(client, s):
+    def status():
+        return client.get("/api/scan").json()
+
+    assert status()["paused"] is False
+    s.execute(text("INSERT INTO worker_heartbeat (worker_id, hostname) VALUES ('w', 'h')"))
+    s.execute(text("""
+        INSERT INTO job (type, state, priority, finished_at)
+        SELECT 'PROBE', 'done', 50, now() - make_interval(secs => 2 * g)
+        FROM generate_series(1, 100) g"""))
+    s.execute(text("INSERT INTO job (type, file_id, priority) VALUES ('PROBE', NULL, 50)"))
+    s.commit()
+    assert status()["seconds_left"] is not None
+    for _ in range(2):
+        assert client.put("/api/scan/paused", json={"paused": True}).status_code == 204
+        assert status()["paused"] is True
+    assert status()["seconds_left"] is None
+    client.put("/api/scan/paused", json={"paused": False})
+    assert status()["paused"] is False
+    assert status()["seconds_left"] is None  # the time in the pause says nothing about the speed
+    assert client.put("/api/scan/paused", json={}).status_code == 422

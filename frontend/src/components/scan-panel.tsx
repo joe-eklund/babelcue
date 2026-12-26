@@ -1,6 +1,6 @@
-import { RefreshCw, TriangleAlert } from 'lucide-react'
+import { Gauge, Pause, Play, RefreshCw, TriangleAlert } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import { isBusy, useOverview, useScan, useStartScan } from '@/lib/api'
+import { isBusy, useOverview, usePauseScans, useScan, useStartScan } from '@/lib/api'
 import { dateTime, number, timeLeft } from '@/lib/format'
 
 function Bar({ value, label }: { value: number | null; label: string }) {
@@ -22,9 +22,10 @@ export function ScanPanel() {
   const scan = useScan().data
   const overview = useOverview().data
   const start = useStartScan()
+  const pause = usePauseScans()
   if (!scan || !overview) return <div className="h-28 rounded-xl border" />
 
-  const { last, open_jobs: jobs } = scan
+  const { last, open_jobs: jobs, paused } = scan
   const walking = !!jobs.SCAN
   const probing = jobs.PROBE ?? 0
   const counting = jobs.COUNT_PACKETS ?? 0
@@ -33,7 +34,8 @@ export function ScanPanel() {
   const done = overview.files ? ((overview.files - overview.pending) / overview.files) * 100 : 0
 
   let headline = 'Not scanned yet'
-  if (walking) headline = last?.state === 'running' ? `Looking for files in ${last.current_root ?? 'the library'}` : 'Scan is queued'
+  if (paused) headline = 'Scans are paused'
+  else if (walking) headline = last?.state === 'running' ? `Looking for files in ${last.current_root ?? 'the library'}` : 'Scan is queued'
   else if (probing) headline = 'Reading tracks'
   else if (jobs.RECLASSIFY) headline = 'Applying changed classification settings'
   else if (checking) headline = 'Counting subtitle lines'
@@ -58,8 +60,14 @@ export function ScanPanel() {
             {scan.seconds_left !== null && ` · ${timeLeft(scan.seconds_left)}`}
             {counting > 0 && !checking && ` · ${number(counting)} waiting for a subtitle count`}
           </p>
-          {next && <p className="text-sm text-muted-foreground tabular-nums">{next}</p>}
-          {checking && (
+          {next && !paused && <p className="text-sm text-muted-foreground tabular-nums">{next}</p>}
+          {paused && (
+            <p className="mt-1 max-w-prose text-sm text-muted-foreground">
+              Nothing more is read from your library until you continue. Automatic rescans wait too, and a
+              restart does not end the pause.
+            </p>
+          )}
+          {checking && !paused && (
             <p className="mt-1 max-w-prose text-sm text-muted-foreground">
               The scan is still running. Most files say how many lines each subtitle track has. These have
               several tracks in one language and do not, so Babelcue reads them completely to count. A track
@@ -68,16 +76,41 @@ export function ScanPanel() {
             </p>
           )}
         </div>
-        <Button onClick={() => start.mutate(undefined)} disabled={walking || start.isPending}>
-          <RefreshCw className={isBusy(scan) ? 'animate-spin motion-reduce:animate-none' : ''} />
-          {last ? 'Rescan' : 'Scan library'}
-        </Button>
+        <div className="flex gap-2">
+          <Button
+            variant={paused ? 'default' : 'outline'} disabled={pause.isPending}
+            onClick={() => pause.mutate(!paused)}
+          >
+            {paused ? <Play /> : <Pause />}
+            {paused ? 'Continue' : 'Pause'}
+          </Button>
+          <Button
+            variant={paused ? 'outline' : 'default'} disabled={paused || walking || start.isPending}
+            onClick={() => start.mutate(undefined)}
+          >
+            <RefreshCw className={isBusy(scan) ? 'animate-spin motion-reduce:animate-none' : ''} />
+            {last ? 'Rescan' : 'Scan library'}
+          </Button>
+        </div>
       </div>
-      {walking && !probing ? <Bar value={null} label="Scan running" /> : probing > 0 && <Bar value={done} label="Files read" />}
+      {walking && !probing && !paused ? <Bar value={null} label="Scan running" /> : probing > 0 && <Bar value={done} label="Files read" />}
       {checking && <Bar value={(scan.counted / (scan.counted + counting)) * 100} label="Files counted" />}
+      {scan.giving_way && (
+        <p role="status" className="text-sm">
+          <Gauge aria-hidden className="mr-1.5 inline size-4 align-text-bottom" />
+          <span className="font-medium">Giving way to other programs:</span> the disks are busy, so Babelcue
+          reads in short bursts and leaves most of the time to them. It speeds up by itself when the disks are
+          quieter.
+        </p>
+      )}
       {!alive && (
         <p role="alert" className="text-sm text-destructive">
           No worker is running, so scans will wait. Check the worker container.
+        </p>
+      )}
+      {pause.error && (
+        <p role="alert" className="text-sm text-destructive">
+          Could not {paused ? 'continue' : 'pause'}: {pause.error.message}
         </p>
       )}
       {start.error && <p role="alert" className="text-sm text-destructive">Could not start a scan: {start.error.message}</p>}
