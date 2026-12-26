@@ -36,7 +36,8 @@ def database():
 def s(database):
     with db.session() as session:
         session.execute(text(
-            "TRUNCATE title, media_file, job, scan_run, worker_heartbeat, override "
+            "TRUNCATE title, media_file, job, scan_run, worker_heartbeat, override, "
+            "scan_pause "
             "RESTART IDENTITY CASCADE"
         ))
         session.commit()

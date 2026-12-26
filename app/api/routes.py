@@ -215,11 +215,22 @@ def delete_override(override_id: int, s: Db, conf: Conf):
     return Response(status_code=204)
 
 
+class PauseIn(BaseModel):
+    paused: bool
+
+
 @router.post("/scan", status_code=202)
 def start_scan(s: Db):
     added = JobQueue().enqueue(s, SCAN, priority=PRIORITY_USER, reason="requested by user")
     s.commit()
     return {"queued": bool(added)}
+
+
+@router.put("/scan/paused", status_code=204)
+def set_paused(body: PauseIn, s: Db):
+    JobQueue().set_paused(s, body.paused)
+    s.commit()
+    return Response(status_code=204)
 
 
 def _seconds_left(s: Session, type_: str, waiting: int, minutes: int, least: int) -> int | None:
@@ -228,6 +239,7 @@ def _seconds_left(s: Session, type_: str, waiting: int, minutes: int, least: int
     done, seconds = s.execute(text("""
         SELECT count(*), extract(epoch FROM now() - min(finished_at)) FROM job
         WHERE type = :type AND finished_at > now() - make_interval(mins => :minutes)
+          AND finished_at > coalesce((SELECT changed_at FROM scan_pause), '-infinity')
     """), {"type": type_, "minutes": minutes}).one()
     return round(waiting * float(seconds) / done) if done >= least and seconds >= 20 else None
 
@@ -254,7 +266,8 @@ def scan_status(s: Db):
     """)).mappings()]
     # While the scan still finds files, the number waiting says little.
     seconds_left = None
-    if SCAN not in jobs and any(w["alive"] for w in workers):
+    paused = JobQueue().paused(s)
+    if not paused and SCAN not in jobs and any(w["alive"] for w in workers):
         if PROBE in jobs:
             seconds_left = _seconds_left(s, PROBE, jobs[PROBE], minutes=5, least=20)
         elif COUNT_PACKETS in jobs:  # whole files, so far fewer of them
@@ -263,6 +276,7 @@ def scan_status(s: Db):
     return {
         "last": _columns(last) if last else None,
         "open_jobs": jobs,
+        "paused": paused,
         "counted": _counted(s) if COUNT_PACKETS in jobs else 0,
         "seconds_left": seconds_left,
         "workers": workers,

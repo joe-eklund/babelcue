@@ -109,6 +109,7 @@ export interface ScanStatus {
     files_skipped: number; warnings: string[]; started_at: string; finished_at: string | null
   } | null
   open_jobs: Record<string, number>
+  paused: boolean
   counted: number
   seconds_left: number | null
   workers: { hostname: string; started_at: string; seen_at: string; alive: boolean }[]
@@ -138,7 +139,7 @@ export function useScan() {
 }
 
 export function isBusy(scan?: ScanStatus): boolean {
-  return !!scan && Object.values(scan.open_jobs).some((n) => n > 0)
+  return !!scan && !scan.paused && Object.values(scan.open_jobs).some((n) => n > 0)
 }
 
 /** Fetch everything once more when a scan or its jobs start or end. The timed refreshes
@@ -205,6 +206,14 @@ export interface NewOverride {
 }
 
 export const useStartScan = () => useChange(() => request('/api/scan', { method: 'POST' }))
+export const usePauseScans = () =>
+  useChange((paused: boolean) =>
+    request('/api/scan/paused', {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ paused }),
+    }),
+  )
 export const useProbe = () =>
   useChange((id: number) => request(`/api/files/${id}/probe`, { method: 'POST' }))
 export const useAddOverride = () =>

@@ -50,6 +50,17 @@ class JobQueue:
         )
         return done.rowcount
 
+    def paused(self, s: Session) -> bool:
+        return bool(s.scalar(text("SELECT paused FROM scan_pause")))
+
+    def set_paused(self, s: Session, paused: bool) -> None:
+        """While paused, no worker claims a job, and long ones are given back."""
+        s.execute(text("""
+            INSERT INTO scan_pause (paused) VALUES (:paused)
+            ON CONFLICT (id) DO UPDATE SET paused = excluded.paused, changed_at = now()
+            WHERE scan_pause.paused <> excluded.paused
+        """), {"paused": paused})
+
     def claim(self, s: Session, type_: str, worker_id: str) -> Claim | None:
         row = s.execute(
             text("""
@@ -59,6 +70,7 @@ class JobQueue:
                 WHERE id = (
                     SELECT id FROM job
                     WHERE state = 'queued' AND type = :type AND run_after <= now()
+                      AND NOT EXISTS (SELECT 1 FROM scan_pause WHERE paused)
                     ORDER BY priority, id FOR UPDATE SKIP LOCKED LIMIT 1
                 )
                 RETURNING id, type, file_id, attempts
@@ -96,7 +108,7 @@ class JobQueue:
         )
 
     def release(self, s: Session, claim: Claim) -> None:
-        """Give an unfinished job back at shutdown without counting the attempt."""
+        """Give an unfinished job back, at shutdown or a pause, without counting the attempt."""
         self._own(s, claim, "state = 'queued', attempts = attempts - 1")
 
     def renew(self, s: Session, claims: Iterable[Claim]) -> None:

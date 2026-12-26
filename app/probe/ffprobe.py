@@ -7,6 +7,7 @@ import subprocess
 import tempfile
 import threading
 import time
+from collections.abc import Callable
 
 from app.config import Settings
 from app.probe import pressure
@@ -71,9 +72,12 @@ def probe(settings: Settings, path: str) -> dict:
     return _run(settings, args, path, settings.effective_probe_timeout)
 
 
-def count_packets(settings: Settings, path: str) -> dict:
+def count_packets(
+    settings: Settings, path: str, checkpoint: Callable[[], None] = lambda: None,
+) -> dict:
     """Reads the whole file: only for ambiguous files, at the lowest priority. The file is
-    read here and piped to ffprobe, so that reading can pause for other programs."""
+    read here and piped to ffprobe, so that reading can pause for other programs.
+    checkpoint is called about every second and may raise to give up."""
     args = [
         "-count_packets", "-select_streams", "s",
         "-show_entries", "stream=index,nb_read_packets",
@@ -93,7 +97,7 @@ def count_packets(settings: Settings, path: str) -> dict:
         timer = threading.Timer(timeout, lambda: (expired.set(), process.kill()))
         timer.start()
         try:
-            _feed(source, process.stdin)
+            _feed(source, process.stdin, checkpoint)
             process.wait()
         finally:
             timer.cancel()
@@ -108,7 +112,7 @@ def count_packets(settings: Settings, path: str) -> dict:
         )
 
 
-def _feed(source, target) -> None:
+def _feed(source, target, checkpoint: Callable[[], None]) -> None:
     """Copy the file, giving way whenever other programs wait for a disk."""
     done, slice_end = 0, 0.0  # so it looks before the first read too
     try:
@@ -116,6 +120,7 @@ def _feed(source, target) -> None:
             while True:
                 if time.monotonic() >= slice_end:
                     pressure.give_way()
+                    checkpoint()
                     slice_end = time.monotonic() + pressure.WORK_SECONDS
                 if not (chunk := source.read(CHUNK)):
                     break

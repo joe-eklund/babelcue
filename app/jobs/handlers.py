@@ -38,6 +38,10 @@ class Handlers:
         self.queue = queue
         self.should_stop = should_stop
 
+    def _checkpoint(self) -> None:
+        if self.should_stop():
+            raise Interrupted
+
     def timeout(self, claim: Claim) -> float | None:
         """After this long the lease is no longer renewed (a hung mount, say)."""
         if claim.type == PROBE:
@@ -160,7 +164,9 @@ class Handlers:
         ):
             return self._complete(claim)
         try:
-            counts = parse_packet_counts(ffprobe.count_packets(self.settings, media.path))
+            counts = parse_packet_counts(
+                ffprobe.count_packets(self.settings, media.path, self._checkpoint)
+            )
         except (ProbeError, OSError) as exc:
             # The file stays classified as it was; only the extra evidence is missing.
             with self.new_session() as s:
@@ -197,8 +203,7 @@ class Handlers:
                 .order_by(Classification.file_id)
             ).all()
         for batch in batched(ids, 200):
-            if self.should_stop():
-                raise Interrupted
+            self._checkpoint()
             with self.new_session() as s:
                 lock_files(s, batch)
                 unclear = [

@@ -188,3 +188,26 @@ def test_theme_is_kept(page):
     page.reload()
     expect(root).to_have_class(re.compile("dark"))
     expect(page.get_by_role("button", name="Theme: Dark")).to_be_visible()
+
+
+def test_pause_and_continue(page, library, make_worker):
+    library.text("A (2001).mkv", "broken")
+    worker = make_worker()
+    worker.maintain()
+    page.goto("/")
+    page.get_by_role("button", name="Scan library").click()
+    page.get_by_role("button", name="Pause").click()
+    expect(page.get_by_role("heading", name="Scans are paused")).to_be_visible()
+    expect(page.get_by_role("button", name="Scan library")).to_be_disabled()
+    assert drain(worker, [SCAN]) == 0
+
+    page.goto("/titles")
+    paused = page.get_by_role("link", name="Scans are paused")
+    expect(paused).to_have_text("Paused")
+    assert_header_fits(page, 360)
+    paused.click()
+    page.set_viewport_size({"width": 320, "height": 900})
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+    page.get_by_role("button", name="Continue").click()
+    expect(page.get_by_role("heading", name="Scan is queued")).to_be_visible()
+    assert drain(worker, [SCAN]) == 1
