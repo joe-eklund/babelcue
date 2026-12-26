@@ -12,7 +12,7 @@ export const STATUS_INFO: Record<Status, { label: string; dot: string; help: str
   },
   MISSING: {
     label: 'Missing', dot: 'bg-fuchsia-700',
-    help: 'There is no subtitle track in the main language.',
+    help: 'There is no subtitle in your language.',
   },
   BITMAP_ONLY: {
     label: 'Image only', dot: 'bg-pink-400',
@@ -20,12 +20,12 @@ export const STATUS_INFO: Record<Status, { label: string; dot: string; help: str
   },
   UNKNOWN: {
     label: 'Unknown', dot: 'bg-slate-400',
-    help: 'The main audio language could not be determined.',
+    help: 'The audio language is not labelled.',
   },
   ERROR: { label: 'Error', dot: 'bg-red-600', help: 'The file could not be read.' },
   OK_TAGGED: {
     label: 'OK', dot: 'bg-emerald-600',
-    help: 'A forced subtitle in the main language exists.',
+    help: 'The subtitle you need exists.',
   },
   NOT_APPLICABLE: {
     label: 'Not applicable', dot: 'bg-slate-300 dark:bg-slate-600',

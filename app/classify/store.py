@@ -176,7 +176,7 @@ def classify_file(s: Session, settings: Settings, file_id: int) -> Result | None
         .order_by(SubtitleTrack.source, SubtitleTrack.index, SubtitleTrack.path)
     ).all()
     result = classify(
-        [Audio(a.index, a.language, a.is_default) for a in audio],
+        [Audio(a.index, a.language, a.is_default, a.title) for a in audio],
         [
             Subtitle(_label(t), t.language, t.format_kind, t.codec, t.title,
                      t.is_forced, t.frame_count, t.byte_count)
@@ -185,6 +185,7 @@ def classify_file(s: Session, settings: Settings, file_id: int) -> Result | None
         Thresholds(settings.forced_max_ratio, settings.forced_min_frames,
                    settings.forced_min_bytes),
         _language_override(s, file_id),
+        settings.languages,
     )
     values = {
         "status": result.status,

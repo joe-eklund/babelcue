@@ -74,6 +74,23 @@ podman-compose -f docker-compose.yml -f compose.podman.yml up -d --no-build
 
 Open <http://localhost:8080>. The first scan starts by itself.
 
+### Your language
+
+Babelcue checks the subtitles that you need. Set the languages you understand in `.env`; the default is
+English. The first one a video has audio in counts, unless its default audio is already one of them.
+
+```sh
+MY_LANGUAGES=en,fr
+```
+
+| The video has | You need |
+| --- | --- |
+| Audio in one of your languages, even if it is not the default | A forced subtitle in that language, for the foreign parts |
+| No audio in your languages | A full subtitle in one of them, marked as forced or not |
+
+Subtitles in other languages are never reported as missing. After a change, start the stack again: the
+results are updated without reading the files again.
+
 ### Automatic rescans
 
 Babelcue looks for new, changed and removed files every 6 hours, and whenever you press **Rescan**. Only
@@ -155,11 +172,11 @@ as Babelcue's are.
 | --- | --- |
 | Fixable | A text track looks forced (by its title, or under 15% of the largest track) but is not marked |
 | Derivable | A full text track exists that a forced one could be made from |
-| Missing | No subtitles in the main audio language |
+| Missing | No subtitles in your language |
 | Image only | Only PGS or VobSub subtitles, none marked as forced |
-| Unknown | The main audio language is not labelled |
+| Unknown | The audio language is not labelled |
 | Error | The file could not be read |
-| OK | A forced subtitle in the main language exists |
+| OK | The subtitle you need exists |
 | Not applicable | You said that it needs none |
 
 Good to know:

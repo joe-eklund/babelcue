@@ -104,6 +104,10 @@ def test_settings():
     s = Settings(storage_profile="network", probe_concurrency="", media_paths="/a/, /b,/a")
     assert (s.effective_probe_concurrency, s.effective_probe_timeout) == (2, 180)
     assert s.roots == ["/a", "/b"]
+    assert (Settings().languages, Settings(my_languages=" ").languages) == (["en"], ["en"])
+    assert Settings(my_languages="eng, French,en").languages == ["en", "fr"]
+    with pytest.raises(ValueError, match="'x1' is not a language code"):
+        Settings(my_languages="en,x1")
     s = Settings(database_url="postgresql://u:sec%40ret@db/x")
     assert s.sqlalchemy_url == "postgresql+psycopg://u:sec%40ret@db/x"
     assert "ret" not in s.public_view()["DATABASE_URL"]

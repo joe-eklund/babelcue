@@ -154,11 +154,11 @@ def test_status_overrides_replace_each_other_and_file_beats_title(client, data, 
 def test_set_language_reclassifies(client, data, s):
     s.execute(text("""INSERT INTO subtitle_track (file_id, source, "index", codec, format_kind,
         language, is_default, is_forced, stats_source)
-        VALUES (6, 'embedded', 2, 'subrip', 'text', 'ja', false, false, 'none')"""))
+        VALUES (6, 'embedded', 2, 'subrip', 'text', 'en', false, false, 'none')"""))
     s.commit()
-    key = override(client, file_id=6, action="set_language", value="jpn")
+    key = override(client, file_id=6, action="set_language", value="eng")
     detail = client.get("/api/files/6").json()
-    assert (detail["file"]["status"], detail["file"]["main_language"]) == ("DERIVABLE", "ja")
+    assert (detail["file"]["status"], detail["file"]["main_language"]) == ("DERIVABLE", "en")
     client.delete(f"/api/overrides/{key}")
     assert client.get("/api/files/6").json()["file"]["status"] == "UNKNOWN"
 

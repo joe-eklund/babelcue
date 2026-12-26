@@ -5,8 +5,9 @@ from collections.abc import Sequence
 from dataclasses import dataclass, field
 
 # Bump when the rules change, so workers recompute stored classifications.
-LOGIC_VERSION = 1
+LOGIC_VERSION = 2
 
+COMMENTARY = re.compile(r"comment", re.IGNORECASE)
 FORCED_TITLE = re.compile(r"forced|foreign|signs", re.IGNORECASE)
 
 
@@ -15,6 +16,7 @@ class Audio:
     index: int
     language: str | None  # normalized
     is_default: bool = False
+    title: str | None = None
 
 
 @dataclass(frozen=True)
@@ -65,6 +67,24 @@ def main_language(audio: Sequence[Audio]) -> tuple[str | None, str | None, str]:
     return None, None, "No audio track has a usable language tag."
 
 
+def watched_language(
+    audio: Sequence[Audio], languages: Sequence[str]
+) -> tuple[str | None, str | None, str]:
+    """The language the viewer will hear: one of theirs if the file has it, else the
+    main language. Return (language, source, reason)."""
+    main = main_language(audio)
+    if main[0] in languages:
+        return main
+    spoken = [a for a in audio if not COMMENTARY.search(a.title or "")]
+    for language in languages:
+        if track := next((a for a in spoken if a.language == language), None):
+            return (
+                language, "my_language",
+                f"Audio track #{track.index} is in '{language}', one of your languages.",
+            )
+    return main
+
+
 def _events(track: Subtitle) -> float | None:
     """Comparable event count. PGS stores a 'show' and a 'clear' packet per event."""
     if track.frame_count is None:
@@ -105,18 +125,44 @@ def _can_compare(track: Subtitle, others: Sequence[Subtitle]) -> bool:
     )
 
 
+def _foreign(
+    result: Result, subtitles: Sequence[Subtitle], languages: Sequence[str], t: Thresholds
+) -> Result:
+    """Nothing is spoken in the viewer's languages, so they need every line translated.
+    A full subtitle does that, whether or not it is marked as forced."""
+    wanted = " or ".join(f"'{x}'" for x in languages)
+    result.reasons.append(
+        f"You need a full subtitle, because there is no audio in {wanted} (MY_LANGUAGES)."
+    )
+    partial = []
+    for i, sub in enumerate(subtitles):
+        if sub.language not in languages:
+            continue
+        if small := _small_reason(sub, [s for j, s in enumerate(subtitles) if j != i], t):
+            partial.append(f"{sub.label} is not a full subtitle: it {small}.")
+            continue
+        result.status, result.matched = "OK_TAGGED", i
+        result.reasons.append(f"{sub.label} is a '{sub.language}' subtitle.")
+        return result
+    result.status = "MISSING"
+    result.reasons += partial or [f"There is no {wanted} subtitle track."]
+    return result
+
+
 def classify(
     audio: Sequence[Audio],
     subtitles: Sequence[Subtitle],
     thresholds: Thresholds | None = None,
     language_override: str | None = None,
+    languages: Sequence[str] = ("en",),
 ) -> Result:
+    """`languages` are the ones the viewer understands."""
     t = thresholds or Thresholds()
     if language_override:
         lang, source = language_override, "override"
         why = f"Main language was set to '{lang}' by hand."
     else:
-        lang, source, why = main_language(audio)
+        lang, source, why = watched_language(audio, languages)
     result = Result("UNKNOWN", lang, source, reasons=[why])
     if lang is None:
         return result
@@ -126,6 +172,9 @@ def classify(
         result.reasons.append(
             f"Ignored {', '.join(unlabelled)}: the subtitle language is not labelled."
         )
+
+    if lang not in languages:
+        return _foreign(result, subtitles, languages, t)
 
     mine = [(i, s) for i, s in enumerate(subtitles) if s.language == lang]
 

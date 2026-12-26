@@ -85,14 +85,49 @@ def test_packet_count_only_for_ambiguous_files(subs, needed):
     ([], None, None),
 ])
 def test_main_language(audio, language, source):
-    result = classify(audio, [sub()])
+    result = classify(audio, [sub()], languages=["de"])
     assert (result.main_language, result.language_source) == (language, source)
     assert (result.status == "UNKNOWN") is (language is None)
 
 
 def test_language_override():
-    result = classify([Audio(1, None)], [sub(language="ja")], language_override="ja")
+    result = classify([Audio(1, None)], [sub()], language_override="en")
     assert (result.status, result.language_source) == ("DERIVABLE", "override")
+    assert classify(EN, [sub()], language_override="ja").status == "OK_TAGGED"
+
+
+ZH, ZH_EN = [Audio(1, "zh", True)], [Audio(1, "zh", True), Audio(2, "en")]
+
+
+@pytest.mark.parametrize(("audio", "subs", "language", "status", "matched"), [
+    # No audio in the viewer's language: any full subtitle in it will do.
+    (ZH, [sub(language="zh"), sub(3, is_forced=True)], "zh", "OK_TAGGED", 1),
+    (ZH, [sub()], "zh", "OK_TAGGED", 0),
+    (ZH, [sub(kind="bitmap")], "zh", "OK_TAGGED", 0),
+    (ZH, [sub(language="zh")], "zh", "MISSING", None),
+    (ZH, [sub(language="zh", frame_count=1000), sub(3, frame_count=20)], "zh", "MISSING", None),
+    (ZH, [sub(frame_count=20), sub(3, frame_count=1000)], "zh", "OK_TAGGED", 1),
+    # Audio in the viewer's language, though not the default: forced subtitles matter.
+    (ZH_EN, [sub()], "en", "DERIVABLE", 0),
+    (ZH_EN, [sub(), sub(3, is_forced=True)], "en", "OK_TAGGED", 1),
+    (ZH_EN, [sub(language="zh")], "en", "MISSING", None),
+    ([Audio(1, "zh", True), Audio(2, "en", title="Director's Commentary")], [sub()], "zh",
+     "OK_TAGGED", 0),
+])
+def test_viewer_language(audio, subs, language, status, matched):
+    result = classify(audio, subs)
+    assert (result.main_language, result.status, result.matched) == (language, status, matched)
+    assert not result.needs_packet_count
+
+
+def test_several_viewer_languages():
+    audio = [Audio(1, "zh", True), Audio(2, "fr"), Audio(3, "en")]
+    assert classify(audio, [], languages=["en", "fr"]).main_language == "en"
+    assert classify(audio, [], languages=["fr", "en"]).main_language == "fr"
+    # The default audio track wins when the viewer understands it.
+    assert classify([Audio(1, "fr", True), Audio(2, "en")], [],
+                    languages=["en", "fr"]).main_language == "fr"
+    assert classify(ZH, [sub(language="fr")], languages=["en", "fr"]).status == "OK_TAGGED"
 
 
 @pytest.mark.parametrize(("tag", "code"), [

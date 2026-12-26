@@ -184,7 +184,7 @@ class Classification(Base):
     )
     status: Mapped[str]
     main_audio_language: Mapped[str | None]
-    main_language_source: Mapped[str | None]  # default_flag, heuristic, override
+    main_language_source: Mapped[str | None]  # see classify/rules.py
     matched_track_id: Mapped[int | None] = mapped_column(
         # Indexed, or deleting a track would scan this table for references.
         ForeignKey("subtitle_track.id", ondelete="SET NULL"), index=True
