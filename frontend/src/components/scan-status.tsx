@@ -16,7 +16,7 @@ export function ScanStatus() {
   const label = scan.paused ? 'Paused' : walking ? 'Scanning' : `${number(waiting)} left`
   const details = scan.paused ? 'Scans are paused' : walking
     ? 'Scanning: looking for files'
-    : [`Scanning: ${number(waiting)} ${probing ? 'files left to read' : 'files left to count subtitle lines in'}`, scan.seconds_left !== null && timeLeft(scan.seconds_left), scan.giving_way && 'slowed down because other programs use the disks']
+    : [`Scanning: ${number(waiting)} ${probing ? 'files left to read' : 'files left to count subtitle lines in'}`, scan.seconds_left !== null && timeLeft(scan.seconds_left), scan.giving_way && 'waiting because other programs use the disks']
         .filter(Boolean).join(', ')
   return (
     <Link

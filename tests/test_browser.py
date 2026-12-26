@@ -214,15 +214,15 @@ def test_pause_and_continue(page, library, make_worker):
 
 
 @pytest.mark.usefixtures("data")
-def test_slowed_down(page, s):
+def test_waiting_for_other_programs(page, s):
     s.execute(text("INSERT INTO job (type, file_id, priority) VALUES ('COUNT_PACKETS', 1, 90)"))
     s.execute(text("INSERT INTO worker_heartbeat (worker_id, hostname, gave_way_at) "
                    "VALUES ('w', 'h', now() + interval '1 minute')"))
     s.commit()
     page.goto("/titles")
-    status = page.get_by_role("link", name=re.compile("^Scanning: 1 .*, slowed down because"))
+    status = page.get_by_role("link", name=re.compile("^Scanning: 1 .*, waiting because"))
     status.click()
-    notice = page.get_by_text("other programs are waiting for a disk")
+    notice = page.get_by_text("Waiting for other programs")
     expect(notice).to_be_visible()
     s.execute(text("UPDATE worker_heartbeat SET gave_way_at = NULL"))
     s.commit()

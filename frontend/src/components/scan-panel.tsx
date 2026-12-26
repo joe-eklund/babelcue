@@ -93,8 +93,9 @@ export function ScanPanel() {
       {scan.giving_way && (
         <p role="status" className="text-sm">
           <Gauge aria-hidden className="mr-1.5 inline size-4 align-text-bottom" />
-          <span className="font-medium">Slowed down:</span> other programs are waiting for a disk, so Babelcue
-          pauses its reading to let them go first. It speeds up again when the disks are quiet.
+          <span className="font-medium">Waiting for other programs:</span> they need the disks, so Babelcue has
+          stopped reading and continues by itself when the disks are quiet. If they stay busy, it reads for
+          about a second every 30 seconds.
         </p>
       )}
       {!alive && (
