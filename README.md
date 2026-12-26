@@ -101,6 +101,7 @@ results are updated without reading the files again.
 Babelcue looks for new, changed and removed files every 6 hours, and whenever you press **Rescan**. Only
 new or changed files are read again, so a rescan is much quicker than the first scan.
 The time counts from the end of the last scan, and a rescan waits until every file found is read.
+The overview shows when the next one starts.
 
 To change how often it runs, set the minutes in `.env` and start the stack again. `1440` is once a day,
 and `0` turns automatic rescans off.

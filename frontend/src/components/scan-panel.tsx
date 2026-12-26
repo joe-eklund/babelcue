@@ -40,6 +40,10 @@ export function ScanPanel() {
   else if (last?.state === 'failed') headline = 'The last scan failed. The worker log says why.'
   else if (last) headline = `Last scan finished ${dateTime(last.finished_at ?? last.started_at)}`
 
+  let next = null
+  if (!scan.automatic) next = 'Automatic scans are off'
+  else if (alive && scan.next_scan_at) next = `Next scan ${dateTime(scan.next_scan_at)}`
+
   return (
     <section aria-label="Scan" className="grid gap-3 rounded-xl border p-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -54,6 +58,7 @@ export function ScanPanel() {
             {scan.seconds_left !== null && ` · ${timeLeft(scan.seconds_left)}`}
             {counting > 0 && !checking && ` · ${number(counting)} waiting for a subtitle count`}
           </p>
+          {next && <p className="text-sm text-muted-foreground tabular-nums">{next}</p>}
           {checking && (
             <p className="mt-1 max-w-prose text-sm text-muted-foreground">
               The scan is still running. Most files say how many lines each subtitle track has. These have

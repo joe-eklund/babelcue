@@ -1,11 +1,13 @@
 import csv
 import io
+from datetime import UTC, datetime, timedelta
 
 import pytest
 from sqlalchemy import text
 
 from app import db
 from app.classify.store import refresh_files
+from app.config import Settings, get_settings
 from tests.test_scan import check_rollups
 
 # path, status, language, container, formats, title
@@ -187,6 +189,44 @@ def test_scan_health_and_settings(client, data):
     assert client.get("/api/scan").json()["open_jobs"] == {"SCAN": 1}
     assert client.post("/api/files/1/probe").status_code == 202
     assert ":test@" not in client.get("/api/settings").text
+
+
+def test_next_scan_is_when_the_worker_starts_it(client, s, make_worker):
+    conf = Settings(scan_interval_minutes=60)
+    client.app.dependency_overrides[get_settings] = lambda: conf
+    worker = make_worker(scan_interval_minutes=60)
+
+    def next_scan():
+        s.rollback()
+        return client.get("/api/scan").json()["next_scan_at"]
+
+    def finished(minutes_ago):
+        s.execute(text("DELETE FROM scan_run"))
+        s.execute(text("""
+            INSERT INTO scan_run (state, started_at, finished_at)
+            VALUES ('done', now() - interval '9 hours', now() - make_interval(mins => :ago))
+        """), {"ago": minutes_ago})
+        s.commit()
+
+    assert next_scan() is None  # never scanned
+    for ago, due in ((59, False), (61, True)):
+        finished(ago)
+        left = datetime.fromisoformat(next_scan()) - datetime.now(UTC)
+        assert abs(left - timedelta(minutes=60 - ago)) < timedelta(seconds=30)
+        assert worker._scan_is_due(s) is due
+
+    s.execute(text("INSERT INTO job (type, priority) VALUES ('COUNT_PACKETS', 50)"))
+    s.commit()
+    assert next_scan()  # counting does not hold up a scan
+    s.execute(text("INSERT INTO job (type, priority) VALUES ('PROBE', 50)"))
+    s.commit()
+    assert next_scan() is None and not worker._scan_is_due(s)
+    s.execute(text("DELETE FROM job"))
+    s.commit()
+
+    conf = Settings(scan_interval_minutes=0)
+    assert next_scan() is None
+    assert client.get("/api/scan").json()["automatic"] is False
 
 
 def test_time_left(client, s, data):
