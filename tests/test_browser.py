@@ -16,6 +16,7 @@ import uvicorn
 from playwright.sync_api import expect, sync_playwright
 from sqlalchemy import text
 
+from app.config import get_settings
 from app.main import create_app
 from tests.test_api import data  # noqa: F401
 from tests.test_scan import SCAN, drain
@@ -183,6 +184,26 @@ def test_counting_is_shown_as_a_running_scan(page, s):
     page.get_by_role("link", name="Settings").click()
     status = page.get_by_role("link", name="Scanning: 2 files left to count subtitle lines in")
     expect(status).to_be_visible()
+
+
+def test_time_zone(s, url, browser, monkeypatch):
+    """With TZ, its times are shown even if the browser reports UTC. Without, the browser's."""
+    s.execute(text("INSERT INTO scan_run (state, started_at, finished_at) VALUES "
+                   "('done', '2026-12-26 18:00Z', '2026-12-26 18:13Z')"))
+    s.commit()
+    try:
+        for tz, shown in (("America/Los_Angeles", "10:13"), ("", "6:13")):
+            monkeypatch.setenv("TZ", tz)
+            get_settings.cache_clear()
+            context = browser.new_context(base_url=url, timezone_id="UTC", locale="en-US")
+            page = context.new_page()
+            page.goto("/")
+            heading = page.get_by_role("heading", name=f"finished Dec 26, 2026, {shown}")
+            expect(heading).to_be_visible()
+            context.close()
+    finally:
+        monkeypatch.undo()
+        get_settings.cache_clear()
 
 
 def test_theme_is_kept(page):

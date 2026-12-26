@@ -114,6 +114,17 @@ and `0` turns automatic rescans off.
 SCAN_INTERVAL_MINUTES=1440
 ```
 
+### Time zone
+
+Times are shown in the time zone that your browser reports. Some browsers report UTC for privacy, such as
+Firefox with `privacy.resistFingerprinting`. If the times are off, set your
+[time zone](https://en.wikipedia.org/wiki/List_of_tz_database_time_zones) in `.env` and start the stack
+again. Every page and the logs then use it.
+
+```sh
+TZ=America/Los_Angeles
+```
+
 ### On a server
 
 - The dashboard listens on `127.0.0.1` only. **It has no login**, so anyone who can reach it can see
