@@ -1,5 +1,5 @@
 # Known vulnerabilities in the published image, found by Docker Scout. The results go to
-# the repository's Security tab and to the badge in the README.
+# the repository's Security tab, and to the badge in the README and the page it links to.
 #
 # To use it in another project: copy this file and scripts/cve_badge.py, and set the secrets
 # DOCKERHUB_USERNAME and DOCKERHUB_TOKEN. The image must have the repository's name. Build it
@@ -39,16 +39,21 @@ jobs:
           write-comment: false
           dockerhub-user: ${{ secrets.DOCKERHUB_USERNAME }}
           dockerhub-password: ${{ secrets.DOCKERHUB_TOKEN }}
-      - run: python3 scripts/cve_badge.py scout.sarif | tee vulnerabilities.json
+      - run: |
+          mkdir "$RUNNER_TEMP/badges"
+          python3 scripts/cve_badge.py scout.sarif "$GITHUB_REPOSITORY:edge" \
+            "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" "$RUNNER_TEMP/badges"
+          tail -n +1 "$RUNNER_TEMP"/badges/*
       - uses: github/codeql-action/upload-sarif@v4
         with:
           sarif_file: scout.sarif
           category: docker-scout
-      # The branch "badges" always has a single commit with this one file.
+      # The branch "badges" always has a single commit: the badge's data and the page it links to.
       - if: github.ref == 'refs/heads/master'
         run: |
-          file=$(git hash-object -w vulnerabilities.json)
-          tree=$(printf '100644 blob %s\tvulnerabilities.json\n' "$file" | git mktree)
+          tree=$(for file in README.md vulnerabilities.json; do
+            printf '100644 blob %s\t%s\n' "$(git hash-object -w "$RUNNER_TEMP/badges/$file")" "$file"
+          done | git mktree)
           export GIT_AUTHOR_NAME='github-actions[bot]' GIT_COMMITTER_NAME='github-actions[bot]'
           export GIT_AUTHOR_EMAIL='41898282+github-actions[bot]@users.noreply.github.com'
           export GIT_COMMITTER_EMAIL=$GIT_AUTHOR_EMAIL
