@@ -1,0 +1,70 @@
+# Known vulnerabilities in the published image, found by Docker Scout. The results go to
+# the repository's Security tab, and to the badge in the README and the page it links to.
+#
+# To use it in another project: copy this file and scripts/cve_badge.py, and set the secrets
+# DOCKERHUB_USERNAME and DOCKERHUB_TOKEN. The image must have the repository's name. Build it
+# with --provenance=mode=max and --sbom=true, or Docker's statements about its hardened base
+# images are not applied.
+name: Image scan
+on:
+  schedule:
+    - cron: "23 5 * * *" # new vulnerabilities are found in unchanged images too
+  workflow_dispatch:
+  workflow_call: # after CI publishes an image
+  pull_request:
+    paths: [.github/workflows/scan.yml, scripts/cve_badge.py]
+
+permissions:
+  contents: read
+
+jobs:
+  scout:
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-24.04
+    env:
+      IMAGE: ${{ secrets.DOCKERHUB_USERNAME }}/${{ github.event.repository.name }}:edge
+    permissions:
+      contents: write # the badge
+      security-events: write
+    steps:
+      - uses: actions/checkout@v7
+      # Not docker/scout-action: its download often fails (docker/scout-action#116).
+      # The two VEX options leave out what Docker has examined and found not to be affected.
+      # Docker keeps those statements at dhi.io, so without that login they are not applied.
+      - run: |
+          export DOCKER_CONFIG="$RUNNER_TEMP/scout/.docker"
+          mkdir -p "$DOCKER_CONFIG"
+          for registry in docker.io dhi.io; do
+            echo "$DOCKER_SCOUT_HUB_PASSWORD" |
+              docker login "$registry" --username "$DOCKER_SCOUT_HUB_USER" --password-stdin
+          done
+          docker run --rm --user "$(id -u)" --tmpfs /tmp:mode=1777 \
+            --volume "$RUNNER_TEMP/scout:/home/scout" --env HOME=/home/scout \
+            --volume "$PWD:/report" --env DOCKER_SCOUT_HUB_USER --env DOCKER_SCOUT_HUB_PASSWORD \
+            docker/scout-cli:latest cves "registry://docker.io/$IMAGE" --platform linux/amd64 \
+            --only-vex-affected --vex-author '<.*@docker.com>' \
+            --format sarif --output /report/scout.sarif
+          rm -r "$RUNNER_TEMP/scout"
+        env:
+          DOCKER_SCOUT_HUB_USER: ${{ secrets.DOCKERHUB_USERNAME }}
+          DOCKER_SCOUT_HUB_PASSWORD: ${{ secrets.DOCKERHUB_TOKEN }}
+      - run: |
+          mkdir "$RUNNER_TEMP/badges"
+          python3 scripts/cve_badge.py scout.sarif "$IMAGE" \
+            "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" "$RUNNER_TEMP/badges"
+          tail -n +1 "$RUNNER_TEMP"/badges/*
+      - uses: github/codeql-action/upload-sarif@v4
+        with:
+          sarif_file: scout.sarif
+          category: docker-scout
+      # The branch "badges" always has a single commit: the badge's data and the page it links to.
+      - if: github.ref == 'refs/heads/master'
+        run: |
+          tree=$(for file in README.md vulnerabilities.json; do
+            printf '100644 blob %s\t%s\n' "$(git hash-object -w "$RUNNER_TEMP/badges/$file")" "$file"
+          done | git mktree)
+          export GIT_AUTHOR_NAME='github-actions[bot]' GIT_COMMITTER_NAME='github-actions[bot]'
+          export GIT_AUTHOR_EMAIL='41898282+github-actions[bot]@users.noreply.github.com'
+          export GIT_COMMITTER_EMAIL=$GIT_AUTHOR_EMAIL
+          commit=$(git commit-tree "$tree" -m "Update the vulnerability badge")
+          git push --force origin "$commit:refs/heads/badges"
