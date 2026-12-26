@@ -96,11 +96,11 @@ jobs:
       - run: uv sync --frozen
       - run: echo "$DOCKERHUB_TOKEN" | ${{ matrix.engine }} login dhi.io -u "$DOCKERHUB_USERNAME" --password-stdin
       - if: matrix.engine == 'docker'
-        run: scripts/smoke.sh docker compose
+        run: scripts/smoke.sh docker compose -f docker-compose.yml -f compose.build.yml
       - if: matrix.engine == 'podman'
         run: |
           uv tool install podman-compose==1.6.0
-          scripts/smoke.sh podman-compose -f docker-compose.yml -f compose.podman.yml
+          scripts/smoke.sh podman-compose -f docker-compose.yml -f compose.build.yml -f compose.podman.yml
 
   # Everything below publishes to Docker Hub, on pushes to master (edge) and version tags.
   # The token needs Read & Write permissions for this.

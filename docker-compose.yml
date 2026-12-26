@@ -2,9 +2,7 @@
 name: babelcue
 
 x-app: &app
-  image: ${BABELCUE_IMAGE:-localhost/babelcue:latest}
-  build:
-    context: .
+  image: ${BABELCUE_IMAGE:-docker.io/joeeklund/babelcue:edge}
   user: "${PUID:-1000}:${PGID:-1000}"
   restart: unless-stopped
   cap_drop: [ALL]

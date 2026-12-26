@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Build and start the stack, scan generated videos, and check the results.
-#   scripts/smoke.sh docker compose
-#   scripts/smoke.sh podman-compose -f docker-compose.yml -f compose.podman.yml
+#   scripts/smoke.sh docker compose -f docker-compose.yml -f compose.build.yml
+#   scripts/smoke.sh podman-compose -f docker-compose.yml -f compose.build.yml -f compose.podman.yml
 # Uses its own project name, port and database, so it does not touch a running stack.
 set -euo pipefail
 cd "$(dirname "$0")/.."
