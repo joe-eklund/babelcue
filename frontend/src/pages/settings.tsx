@@ -27,7 +27,7 @@ export function SettingsPage() {
       </section>
       <section className="grid gap-3">
         <h2 className="font-medium">Workers</h2>
-        {workers.length === 0 && <p className="text-sm text-muted-foreground">No worker has reported in yet.</p>}
+        {workers.length === 0 && <p className="text-sm text-muted-foreground">No worker is running. Check the worker container.</p>}
         <ul className="divide-y rounded-xl border text-sm empty:hidden">
           {workers.map((w) => (
             <li key={w.hostname + w.started_at} className="flex flex-wrap justify-between gap-2 px-4 py-2.5">

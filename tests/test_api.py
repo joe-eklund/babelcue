@@ -1,11 +1,13 @@
 import csv
 import io
+from datetime import UTC, datetime, timedelta
 
 import pytest
 from sqlalchemy import text
 
 from app import db
 from app.classify.store import refresh_files
+from app.config import Settings, get_settings
 from tests.test_scan import check_rollups
 
 # path, status, language, container, formats, title
@@ -189,6 +191,49 @@ def test_scan_health_and_settings(client, data):
     assert ":test@" not in client.get("/api/settings").text
 
 
+def test_next_scan_is_when_the_worker_starts_it(client, s, make_worker):
+    conf = Settings(scan_interval_minutes=60)
+    client.app.dependency_overrides[get_settings] = lambda: conf
+    worker = make_worker(scan_interval_minutes=60)
+
+    def next_scan():
+        s.rollback()
+        return client.get("/api/scan").json()["next_scan_at"]
+
+    def finished(minutes_ago):
+        s.execute(text("DELETE FROM scan_run"))
+        s.execute(text("""
+            INSERT INTO scan_run (state, started_at, finished_at)
+            VALUES ('done', now() - interval '9 hours', now() - make_interval(mins => :ago))
+        """), {"ago": minutes_ago})
+        s.commit()
+
+    assert next_scan() is None  # never scanned
+    for ago, due in ((59, False), (61, True)):
+        finished(ago)
+        left = datetime.fromisoformat(next_scan()) - datetime.now(UTC)
+        assert abs(left - timedelta(minutes=60 - ago)) < timedelta(seconds=30)
+        assert worker._scan_is_due(s) is due
+
+    s.execute(text("INSERT INTO job (type, priority) VALUES ('COUNT_PACKETS', 50)"))
+    s.commit()
+    assert next_scan()  # counting does not hold up a scan
+    s.execute(text("INSERT INTO job (type, priority) VALUES ('PROBE', 50)"))
+    s.commit()
+    assert next_scan() is None and not worker._scan_is_due(s)
+    s.execute(text("DELETE FROM job"))
+    s.commit()
+
+    client.put("/api/scan/paused", json={"paused": True})
+    assert next_scan() is None and not worker._scan_is_due(s)
+    client.put("/api/scan/paused", json={"paused": False})
+    assert next_scan() and worker._scan_is_due(s)
+
+    conf = Settings(scan_interval_minutes=0)
+    assert next_scan() is None
+    assert client.get("/api/scan").json()["automatic"] is False
+
+
 def test_time_left(client, s, data):
     def left():
         return client.get("/api/scan").json()["seconds_left"]
@@ -211,6 +256,21 @@ def test_time_left(client, s, data):
     s.execute(text("DELETE FROM job WHERE type = 'SCAN' OR finished_at < now() - interval '30 s'"))
     s.commit()
     assert left() is None  # too few to tell
+
+
+def test_only_running_workers_are_listed(client, s):
+    def names():
+        return [(w["hostname"], w["alive"]) for w in client.get("/api/scan").json()["workers"]]
+
+    assert names() == []
+    s.execute(text("""
+        INSERT INTO worker_heartbeat (worker_id, hostname, seen_at) VALUES
+        ('a', 'oldest', now() - interval '3 hours'), ('b', 'last', now() - interval '2 hours')"""))
+    s.commit()
+    assert names() == [("last", False)]  # none is running, so when did one last run?
+    s.execute(text("INSERT INTO worker_heartbeat (worker_id, hostname) VALUES ('c', 'running')"))
+    s.commit()
+    assert names() == [("running", True)]
 
 
 def test_healthz_reports_a_lost_database(client, monkeypatch):

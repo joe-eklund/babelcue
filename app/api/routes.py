@@ -3,6 +3,7 @@
 import csv
 import io
 from collections.abc import Iterator
+from datetime import datetime, timedelta
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Response
@@ -254,15 +255,27 @@ def _counted(s: Session) -> int:
     """))
 
 
+def _next_scan_at(last: ScanRun | None, jobs: dict[str, int], minutes: int) -> datetime | None:
+    """When the worker starts the next scan by itself: see Worker._scan_is_due. None while
+    that is unknown, because the time counts from the end of the work that is still open."""
+    if not minutes or not last or SCAN in jobs or PROBE in jobs:
+        return None
+    return (last.finished_at or last.started_at) + timedelta(minutes=minutes)
+
+
 @router.get("/scan")
-def scan_status(s: Db):
+def scan_status(s: Db, conf: Conf):
     last = s.scalar(select(ScanRun).order_by(ScanRun.id.desc()).limit(1))
     jobs = {type_: n for type_, n in s.execute(text(
         "SELECT type, count(*) FROM job WHERE state IN ('queued', 'running') GROUP BY type"
     ))}
+    # The running ones. If there are none, the last one that ran, as a hint to what went wrong.
     workers = [dict(w) for w in s.execute(text("""
         SELECT hostname, started_at, seen_at, seen_at > now() - interval '60 seconds' AS alive
-        FROM worker_heartbeat ORDER BY seen_at DESC LIMIT 10
+        FROM worker_heartbeat
+        WHERE seen_at > now() - interval '60 seconds'
+           OR seen_at = (SELECT max(seen_at) FROM worker_heartbeat)
+        ORDER BY seen_at DESC LIMIT 10
     """)).mappings()]
     paused = JobQueue().paused(s)
     # Shown a little longer than each wait, or the notice would flicker.
@@ -280,6 +293,9 @@ def scan_status(s: Db):
                 s, COUNT_PACKETS, jobs[COUNT_PACKETS], minutes=60, least=5)
     return {
         "last": _columns(last) if last else None,
+        "automatic": conf.scan_interval_minutes > 0,
+        "next_scan_at":
+            None if paused else _next_scan_at(last, jobs, conf.scan_interval_minutes),
         "open_jobs": jobs,
         "paused": paused,
         "giving_way": giving_way,

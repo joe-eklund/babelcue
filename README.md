@@ -1,7 +1,11 @@
 <!-- This logo has its own background, so it suits light and dark themes without a script. -->
 <img src="docs/babelcue-brand/logo-on-navy.svg" alt="Babelcue" width="320">
 
+[![Build status](https://img.shields.io/github/actions/workflow/status/joe-eklund/babelcue/ci.yml?branch=master&label=build)](https://github.com/joe-eklund/babelcue/actions/workflows/ci.yml?query=branch%3Amaster)
 [![Known vulnerabilities in the image](https://img.shields.io/endpoint?url=https%3A%2F%2Fraw.githubusercontent.com%2Fjoe-eklund%2Fbabelcue%2Fbadges%2Fvulnerabilities.json)](https://github.com/joe-eklund/babelcue/tree/badges)
+[![Docker pulls](https://img.shields.io/docker/pulls/joeeklund/babelcue)](https://hub.docker.com/r/joeeklund/babelcue)
+[![Image size](https://img.shields.io/docker/image-size/joeeklund/babelcue/edge)](https://hub.docker.com/r/joeeklund/babelcue/tags)
+[![License](https://img.shields.io/github/license/joe-eklund/babelcue)](LICENSE)
 
 Babelcue scans a video library, finds files that lack forced subtitles, and shows them in a
 dashboard. It never changes your media: the folder is mounted read-only.
@@ -48,33 +52,32 @@ from=https://raw.githubusercontent.com/joe-eklund/babelcue/master
 curl -fsSL -O $from/docker-compose.yml -O $from/compose.podman.yml -o .env $from/.env.example
 ```
 
-In `.env`, set `POSTGRES_PASSWORD`, `MEDIA_DIR`, `PUID` and `PGID`, and choose an image from
-[Docker Hub](https://hub.docker.com/r/joeeklund/babelcue). It runs on amd64 and arm64.
+In `.env`, set `POSTGRES_PASSWORD`, `MEDIA_DIR`, `PUID` and `PGID`. Then start it with Docker:
 
 ```sh
-BABELCUE_IMAGE=docker.io/joeeklund/babelcue:edge
-```
-
-| Tag | Contents |
-| --- | --- |
-| `edge` | The newest code. The only tag until the first release |
-| `latest` | The newest release |
-| `2026.12.0` | One release, which never changes |
-
-Start it with Docker:
-
-```sh
-docker compose pull && docker compose up -d --no-build
+docker compose up -d
 ```
 
 Or with rootless Podman:
 
 ```sh
-podman-compose -f docker-compose.yml -f compose.podman.yml pull
-podman-compose -f docker-compose.yml -f compose.podman.yml up -d --no-build
+podman-compose -f docker-compose.yml -f compose.podman.yml up -d
 ```
 
 Open <http://localhost:8080>. The first scan starts by itself.
+
+This downloads the image from [Docker Hub](https://hub.docker.com/r/joeeklund/babelcue), for amd64 or
+arm64. To use another tag than `edge`, set `BABELCUE_IMAGE` in `.env`, such as
+`docker.io/joeeklund/babelcue:2026.12.0`.
+
+| Tag | Contents |
+| --- | --- |
+| `edge` | The newest code. The default, and the only tag until the first release |
+| `latest` | The newest release |
+| `2026.12.0` | One release, which never changes |
+
+In Portainer, paste `docker-compose.yml` into a new stack and add the settings from `.env` as environment
+variables. To update, choose **Update the stack** with **Re-pull image** turned on.
 
 ### Your language
 
@@ -98,6 +101,7 @@ results are updated without reading the files again.
 Babelcue looks for new, changed and removed files every 6 hours, and whenever you press **Rescan**. Only
 new or changed files are read again, so a rescan is much quicker than the first scan.
 The time counts from the end of the last scan, and a rescan waits until every file found is read.
+The overview shows when the next one starts.
 
 **Pause**, next to it, stops all reading until you press **Continue**, also after a restart. Automatic
 rescans wait too. Files that were read stay read; only a file whose subtitle lines are being counted
@@ -127,7 +131,7 @@ The database holds your decisions; everything else can be scanned again.
 
 ```sh
 docker compose exec -T db pg_dump -U babelcue babelcue > babelcue.sql
-docker compose pull && docker compose up -d --no-build     # the schema is updated at startup
+docker compose pull && docker compose up -d     # the schema is updated at startup
 ```
 
 With Podman, add `--force-recreate`. Without it, podman-compose downloads the new image but keeps the
@@ -135,7 +139,7 @@ old containers running:
 
 ```sh
 podman-compose -f docker-compose.yml -f compose.podman.yml pull
-podman-compose -f docker-compose.yml -f compose.podman.yml up -d --no-build --force-recreate
+podman-compose -f docker-compose.yml -f compose.podman.yml up -d --force-recreate
 ```
 
 `POSTGRES_IMAGE=dhi.io/postgres:18-debian13` selects the hardened database image. Choose before the
@@ -151,11 +155,14 @@ does not run on an amd64 server.
 git clone https://github.com/joe-eklund/babelcue.git && cd babelcue
 docker login dhi.io      # or: podman login dhi.io
 cp .env.example .env     # then set POSTGRES_PASSWORD, MEDIA_DIR, PUID and PGID
-docker compose up -d --build
+docker compose -f docker-compose.yml -f compose.build.yml up -d --build
 ```
 
-With Podman, the last step is
-`podman-compose -f docker-compose.yml -f compose.podman.yml up -d --build --force-recreate`.
+With Podman, the last step is:
+
+```sh
+podman-compose -f docker-compose.yml -f compose.build.yml -f compose.podman.yml up -d --build --force-recreate
+```
 
 ### Security scans
 
@@ -226,8 +233,9 @@ uv run pytest -m browser           # the pages in a browser; see tests/test_brow
 uv run ruff check .
 cd frontend && npm ci && npm run dev   # proxies /api to localhost:8080
 
-scripts/smoke.sh docker compose    # the whole stack, with either engine
-scripts/smoke.sh podman-compose -f docker-compose.yml -f compose.podman.yml
+# The whole stack, with either engine
+scripts/smoke.sh docker compose -f docker-compose.yml -f compose.build.yml
+scripts/smoke.sh podman-compose -f docker-compose.yml -f compose.build.yml -f compose.podman.yml
 ```
 
 After changing `app/models.py`, create a migration with
@@ -255,5 +263,8 @@ git tag v2026.12.0 && git push origin v2026.12.0
 
 The image includes ffmpeg and ffprobe (GPL) from
 [wader/static-ffmpeg](https://github.com/wader/static-ffmpeg).
+
+After the first release, change the default image in `docker-compose.yml` from `edge` to `latest`, and
+the text about it in this file and `.env.example`.
 
 Put breaking changes first in the release notes, because the version number does not show them.
