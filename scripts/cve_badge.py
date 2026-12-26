@@ -38,7 +38,8 @@ def badge(found: list[dict]) -> dict:
 
 def _cell(value: str) -> str:
     """Descriptions come from public databases, so keep them from changing the page."""
-    return re.sub(r"[^\w .,:;/@()'+<=-]", " ", value).replace("<", "&lt;").strip()
+    value = re.sub(r"[^\w .,:;/@()'+<>=-]", " ", value)
+    return value.replace("<", "&lt;").replace(">", "&gt;").strip()
 
 
 def page(found: list[dict], image: str, run_url: str, now: datetime) -> str:

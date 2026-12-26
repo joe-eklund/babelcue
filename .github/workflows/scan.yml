@@ -41,9 +41,11 @@ jobs:
           dockerhub-password: ${{ secrets.DOCKERHUB_TOKEN }}
       - run: |
           mkdir "$RUNNER_TEMP/badges"
-          python3 scripts/cve_badge.py scout.sarif "$GITHUB_REPOSITORY:edge" \
+          python3 scripts/cve_badge.py scout.sarif "$IMAGE" \
             "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" "$RUNNER_TEMP/badges"
           tail -n +1 "$RUNNER_TEMP"/badges/*
+        env:
+          IMAGE: ${{ secrets.DOCKERHUB_USERNAME }}/${{ github.event.repository.name }}:edge
       - uses: github/codeql-action/upload-sarif@v4
         with:
           sarif_file: scout.sarif
