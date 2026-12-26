@@ -29,12 +29,14 @@ export function ScanPanel() {
   const probing = jobs.PROBE ?? 0
   const counting = jobs.COUNT_PACKETS ?? 0
   const alive = scan.workers.some((w) => w.alive)
+  const checking = counting > 0 && !walking && !probing
   const done = overview.files ? ((overview.files - overview.pending) / overview.files) * 100 : 0
 
   let headline = 'Not scanned yet'
   if (walking) headline = last?.state === 'running' ? `Looking for files in ${last.current_root ?? 'the library'}` : 'Scan is queued'
   else if (probing) headline = 'Reading tracks'
   else if (jobs.RECLASSIFY) headline = 'Applying changed classification settings'
+  else if (checking) headline = 'Counting subtitle lines'
   else if (last?.state === 'failed') headline = 'The last scan failed. The worker log says why.'
   else if (last) headline = `Last scan finished ${dateTime(last.finished_at ?? last.started_at)}`
 
@@ -45,12 +47,21 @@ export function ScanPanel() {
           <h2 className="font-medium">{headline}</h2>
           <p className="text-sm text-muted-foreground tabular-nums">
             {number(overview.files - overview.pending)} of {number(overview.files)} files read
-            {last && !walking && last.finished_at &&
+            {last && !walking && !checking && last.finished_at &&
               ` · ${number(last.files_new)} new, ${number(last.files_changed)} changed, ${number(last.files_missing)} gone in the last scan`}
             {walking && last?.state === 'running' && ` · ${number(last.files_seen)} files seen so far`}
+            {checking && ` · ${number(scan.counted)} of ${number(scan.counted + counting)} files counted`}
             {scan.seconds_left !== null && ` · ${timeLeft(scan.seconds_left)}`}
-            {counting > 0 && ` · ${number(counting)} waiting for a closer look`}
+            {counting > 0 && !checking && ` · ${number(counting)} waiting for a subtitle count`}
           </p>
+          {checking && (
+            <p className="mt-1 max-w-prose text-sm text-muted-foreground">
+              The scan is still running. Most files say how many lines each subtitle track has. These have
+              several tracks in one language and do not, so Babelcue reads them completely to count. A track
+              with far fewer lines than the others is probably the forced one. You can already use the results
+              so far.
+            </p>
+          )}
         </div>
         <Button onClick={() => start.mutate(undefined)} disabled={walking || start.isPending}>
           <RefreshCw className={isBusy(scan) ? 'animate-spin motion-reduce:animate-none' : ''} />
@@ -58,6 +69,7 @@ export function ScanPanel() {
         </Button>
       </div>
       {walking && !probing ? <Bar value={null} label="Scan running" /> : probing > 0 && <Bar value={done} label="Files read" />}
+      {checking && <Bar value={(scan.counted / (scan.counted + counting)) * 100} label="Files counted" />}
       {!alive && (
         <p role="alert" className="text-sm text-destructive">
           No worker is running, so scans will wait. Check the worker container.

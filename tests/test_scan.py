@@ -129,6 +129,24 @@ def test_rescan_only_probes_changes(s, library, make_worker):
     assert (run.state, run.files_seen, run.files_new, run.files_changed) == ("done", 2, 0, 1)
 
 
+def test_ignored_names(s, library, make_worker):
+    for name in ("Film (2001).mkv", "Film (2001)-Trailer.mkv", "Trailer Park (2001).mkv",
+                 "Extras/Interview.mkv"):
+        library.text(name, "broken")
+    library.text("Film (2001)-trailer.en.srt", srt(4))
+
+    def names():
+        return {n.removesuffix(".mkv") for n in statuses(s)}
+
+    scan(make_worker(ignore_patterns=""))
+    assert len(names()) == 4
+    scan(make_worker())  # what matches the new list disappears
+    assert names() == {"Film (2001)", "Trailer Park (2001)", "Interview"}
+    scan(make_worker(ignore_patterns=" *-trailer.* , extras,"))
+    assert names() == {"Film (2001)", "Trailer Park (2001)"}
+    check_rollups(s)
+
+
 def test_empty_root_marks_nothing_missing(s, library, make_worker):
     a = library.text("A (2001).mkv", "x")
     b = library.text("sub/B (2001).mkv", "x")

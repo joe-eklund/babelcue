@@ -95,7 +95,7 @@ class Scanner:
             }
             s.commit()
 
-        walk = Walk(root, self.settings.extensions)
+        walk = Walk(root, self.settings.extensions, self.settings.is_ignored)
         seen: set[str] = set()
         for batch in batched(walk, BATCH):
             if self.should_stop():

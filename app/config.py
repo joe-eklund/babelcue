@@ -1,5 +1,6 @@
 """Settings, read from environment variables (see .env.example)."""
 
+from fnmatch import fnmatchcase
 from functools import lru_cache
 from typing import Literal
 
@@ -16,6 +17,7 @@ class Settings(BaseSettings):
     database_url: str = "postgresql://babelcue:babelcue@localhost:5432/babelcue"
     media_paths: str = "/media"
     video_extensions: str = DEFAULT_EXTENSIONS
+    ignore_patterns: str = "*-trailer.*"
     storage_profile: Literal["local", "network"] = "local"
     scan_interval_minutes: int = Field(360, ge=0)
     count_packets_enabled: bool = True
@@ -67,6 +69,14 @@ class Settings(BaseSettings):
         return frozenset("." + e for e in parts if e)
 
     @property
+    def ignored_names(self) -> list[str]:
+        return [p.strip().lower() for p in self.ignore_patterns.split(",") if p.strip()]
+
+    def is_ignored(self, name: str) -> bool:
+        """Whether to skip a file or folder with this name."""
+        return any(fnmatchcase(name.lower(), p) for p in self.ignored_names)
+
+    @property
     def sqlalchemy_url(self) -> str:
         """DATABASE_URL with the psycopg 3 driver selected."""
         url = make_url(self.database_url)
@@ -90,6 +100,7 @@ class Settings(BaseSettings):
             "DATABASE_URL": make_url(self.database_url).render_as_string(hide_password=True),
             "MEDIA_PATHS": self.roots,
             "VIDEO_EXTENSIONS": sorted(self.extensions),
+            "IGNORE_PATTERNS": self.ignored_names,
             "STORAGE_PROFILE": self.storage_profile,
             "PROBE_CONCURRENCY": self.effective_probe_concurrency,
             "PROBE_TIMEOUT_SECONDS": self.effective_probe_timeout,
