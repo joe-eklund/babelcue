@@ -43,42 +43,38 @@ def test_large_files_get_more_time():
     assert Settings().count_packets_timeout(1_000_000_000) == 1800 + 5000
 
 
-class Disk:
-    """A clock and a disk that others keep busy until a given time."""
-
-    def __init__(self, monkeypatch, busy_until):
-        self.now, self.busy_until = 0.0, busy_until
-        monkeypatch.setattr(pressure.time, "monotonic", lambda: self.now)
-        monkeypatch.setattr(pressure.time, "sleep", self.sleep)
-        monkeypatch.setattr(pressure, "_waited", lambda: min(self.now, self.busy_until))
-
-    def sleep(self, seconds):
-        self.now += seconds
+@pytest.fixture
+def clock(monkeypatch):
+    now = [0.0]
+    monkeypatch.setattr(pressure.time, "monotonic", lambda: now[0])
+    monkeypatch.setattr(pressure.time, "sleep", lambda s: now.__setitem__(0, now[0] + s))
+    return now
 
 
-@pytest.mark.parametrize(("busy_until", "least", "most"), [
-    (0, 0.2, 0.2),  # quiet: a short look
-    (10, 11, 12.5),  # busy: wait for it to end, and a second more
-    (10_000, 30, 31.5),  # always busy: go on after a while
+@pytest.mark.parametrize(("share", "rest"), [
+    (0, 0.2), (0.1, 0.31), (0.5, 1.2), (0.8, 4.2), (0.95, 19), (1, 30),
 ])
-def test_give_way(monkeypatch, busy_until, least, most):
-    disk = Disk(monkeypatch, busy_until)
-    told = []
-    pressure.give_way(lambda: told.append(disk.now))
-    assert least <= disk.now <= most
-    assert len(told) == pytest.approx(min(busy_until, 30), abs=1.5)
+def test_rests_in_proportion_to_what_others_use(monkeypatch, clock, share, rest):
+    looks, told = [0], []
+
+    def someone_waits():
+        looks[0] += 1
+        return int(looks[0] * share) > int((looks[0] - 1) * share)
+
+    monkeypatch.setattr(pressure, "_someone_waits", someone_waits)
+    pressure.give_way(lambda: told.append(1))
+    assert clock[0] == pytest.approx(rest, rel=0.15)
+    assert bool(told) == (rest > 1)  # short rests are not worth a notice
 
 
-def test_rests_where_linux_does_not_tell(monkeypatch, tmp_path):
-    waited = pressure._waited
-    disk = Disk(monkeypatch, 0)
-    monkeypatch.setattr(pressure, "_waited", waited)
+def test_rests_where_linux_does_not_tell(monkeypatch, clock, tmp_path):
     monkeypatch.setattr(pressure, "SOURCE", str(tmp_path / "missing"))
     pressure.give_way()
-    assert disk.now == pressure.BLIND_PAUSE
-    (tmp_path / "io").write_text("some avg10=0.00 avg60=0.00 avg300=0.00 total=2500000\nfull x\n")
-    monkeypatch.setattr(pressure, "SOURCE", str(tmp_path / "io"))
-    assert waited() == 2.5
+    assert clock[0] == pressure.BLIND_REST
+    monkeypatch.setattr(pressure, "SOURCE", str(tmp_path / "stat"))
+    for count in (0, 2):
+        (tmp_path / "stat").write_text(f"cpu 1 2\nprocs_running 3\nprocs_blocked {count}\n")
+        assert pressure._someone_waits() is (count > 0)
 
 
 def test_failures(fake, video):

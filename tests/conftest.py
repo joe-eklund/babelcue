@@ -9,6 +9,7 @@ from sqlalchemy import text
 
 from app import db
 from app.config import Settings, get_settings
+from app.probe import pressure
 from app.worker import Worker
 from tests.media import Library
 
@@ -42,6 +43,12 @@ def s(database):
         ))
         session.commit()
         yield session
+
+
+@pytest.fixture(autouse=True)
+def short_blind_rest(monkeypatch):
+    """Only Linux tells how busy the disks are; elsewhere each count would take seconds."""
+    monkeypatch.setattr(pressure, "BLIND_REST", 0.01)
 
 
 @pytest.fixture
