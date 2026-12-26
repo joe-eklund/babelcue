@@ -175,6 +175,18 @@ class Worker:
             unfinished = list(self._active)
         for claim in unfinished:
             self._settle(claim, lambda s, c=claim: self.queue.release(s, c))
+        self._sign_off()
+
+    def _sign_off(self) -> None:
+        """Leave no entry behind: a new container has a new name, so they would pile up."""
+        try:
+            with self.new_session() as s:
+                s.execute(
+                    text("DELETE FROM worker_heartbeat WHERE worker_id = :id"), {"id": self.id}
+                )
+                s.commit()
+        except Exception as exc:  # The daily cleanup removes it instead.
+            log.warning("could not remove this worker's entry: %s", exc)
 
 
 def check() -> int:

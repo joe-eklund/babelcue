@@ -213,6 +213,21 @@ def test_time_left(client, s, data):
     assert left() is None  # too few to tell
 
 
+def test_only_running_workers_are_listed(client, s):
+    def names():
+        return [(w["hostname"], w["alive"]) for w in client.get("/api/scan").json()["workers"]]
+
+    assert names() == []
+    s.execute(text("""
+        INSERT INTO worker_heartbeat (worker_id, hostname, seen_at) VALUES
+        ('a', 'oldest', now() - interval '3 hours'), ('b', 'last', now() - interval '2 hours')"""))
+    s.commit()
+    assert names() == [("last", False)]  # none is running, so when did one last run?
+    s.execute(text("INSERT INTO worker_heartbeat (worker_id, hostname) VALUES ('c', 'running')"))
+    s.commit()
+    assert names() == [("running", True)]
+
+
 def test_healthz_reports_a_lost_database(client, monkeypatch):
     def gone():
         raise ConnectionError
