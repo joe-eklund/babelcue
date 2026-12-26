@@ -2,7 +2,11 @@
 
 import errno
 import json
+import os
 import subprocess
+import tempfile
+import threading
+import time
 
 from app.config import Settings
 
@@ -14,6 +18,9 @@ _TRANSIENT_TEXT = (
     "input/output error", "stale file handle", "stale nfs file handle",
     "connection timed out", "transport endpoint is not connected", "host is down",
 )
+
+
+CHUNK = 1024 * 1024
 
 
 class ProbeError(Exception):
@@ -29,10 +36,7 @@ def is_transient(exc: OSError) -> bool:
 
 
 def _run(settings: Settings, args: list[str], path: str, timeout: float) -> dict:
-    command = [
-        settings.ffprobe_path, "-v", "error", "-print_format", "json", *args,
-        "-i", f"file:{path}",
-    ]
+    command = _command(settings, args, f"file:{path}")
     try:
         done = subprocess.run(
             command, capture_output=True, timeout=timeout, stdin=subprocess.DEVNULL
@@ -41,6 +45,14 @@ def _run(settings: Settings, args: list[str], path: str, timeout: float) -> dict
         raise ProbeError(f"ffprobe timed out after {timeout:.0f} s", transient=True) from None
     except OSError as exc:
         raise ProbeError(f"could not run ffprobe: {exc}") from exc
+    return _result(done)
+
+
+def _command(settings: Settings, args: list[str], source: str) -> list[str]:
+    return [settings.ffprobe_path, "-v", "error", "-print_format", "json", *args, "-i", source]
+
+
+def _result(done: subprocess.CompletedProcess) -> dict:
     if done.returncode != 0:
         lines = done.stderr.decode("utf-8", "replace").replace("\x00", "").strip().splitlines()
         message = (lines[-1] if lines else f"exit code {done.returncode}")[-500:]
@@ -59,9 +71,56 @@ def probe(settings: Settings, path: str) -> dict:
 
 
 def count_packets(settings: Settings, path: str) -> dict:
-    """Reads the whole file: only for ambiguous files, at the lowest priority."""
+    """Reads the whole file: only for ambiguous files, at the lowest priority. The file is
+    read here and piped to ffprobe, to keep to COUNT_PACKETS_MB_PER_SECOND."""
     args = [
         "-count_packets", "-select_streams", "s",
         "-show_entries", "stream=index,nb_read_packets",
     ]
-    return _run(settings, args, path, settings.count_packets_timeout_seconds)
+    with (
+        open(path, "rb", buffering=0) as source,
+        tempfile.TemporaryFile() as out, tempfile.TemporaryFile() as err,
+    ):
+        timeout = settings.count_packets_timeout(os.fstat(source.fileno()).st_size)
+        command = _command(settings, args, "pipe:0")
+        try:
+            # Files for the output: a full pipe would block ffprobe while it is being fed.
+            process = subprocess.Popen(command, stdin=subprocess.PIPE, stdout=out, stderr=err)
+        except OSError as exc:
+            raise ProbeError(f"could not run ffprobe: {exc}") from exc
+        expired = threading.Event()
+        timer = threading.Timer(timeout, lambda: (expired.set(), process.kill()))
+        timer.start()
+        try:
+            _feed(source, process.stdin, settings.count_packets_mb_per_second * 1_000_000)
+            process.wait()
+        finally:
+            timer.cancel()
+            process.kill()
+            process.wait()
+        if expired.is_set():
+            raise ProbeError(f"ffprobe timed out after {timeout:.0f} s", transient=True)
+        out.seek(0)
+        err.seek(0)
+        return _result(
+            subprocess.CompletedProcess(command, process.returncode, out.read(), err.read())
+        )
+
+
+def _feed(source, target, bytes_per_second: int) -> None:
+    """Copy at a steady speed; 0 is as fast as possible."""
+    start, done = time.monotonic(), 0
+    try:
+        with target:
+            while chunk := source.read(CHUNK):
+                target.write(chunk)
+                if hasattr(os, "posix_fadvise"):
+                    # Read once and never again, so do not push other data out of memory.
+                    os.posix_fadvise(source.fileno(), done, len(chunk), os.POSIX_FADV_DONTNEED)
+                done += len(chunk)
+                if bytes_per_second:
+                    ahead = done / bytes_per_second - (time.monotonic() - start)
+                    if ahead > 0:
+                        time.sleep(ahead)
+    except BrokenPipeError:
+        pass  # ffprobe stopped early; its exit code says why.

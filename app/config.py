@@ -24,6 +24,7 @@ class Settings(BaseSettings):
     storage_profile: Literal["local", "network"] = "local"
     scan_interval_minutes: int = Field(360, ge=0)
     count_packets_enabled: bool = True
+    count_packets_mb_per_second: int = Field(20, ge=0)  # 0: no limit
     count_packets_timeout_seconds: int = Field(1800, gt=0)
 
     # None means "use the storage profile's default" (see the properties below).
@@ -75,6 +76,11 @@ class Settings(BaseSettings):
     def effective_probe_timeout(self) -> int:
         return self.probe_timeout_seconds or (180 if self.is_network else 60)
 
+    def count_packets_timeout(self, size: int) -> float:
+        """The speed limit makes large files take longer, which is no reason to give up."""
+        rate = self.count_packets_mb_per_second * 1_000_000
+        return self.count_packets_timeout_seconds + (size / rate if rate else 0)
+
     @property
     def roots(self) -> list[str]:
         paths = (p.strip() for p in self.media_paths.split(","))
@@ -124,6 +130,7 @@ class Settings(BaseSettings):
             "PROBE_TIMEOUT_SECONDS": self.effective_probe_timeout,
             "SCAN_INTERVAL_MINUTES": self.scan_interval_minutes,
             "COUNT_PACKETS_ENABLED": self.count_packets_enabled,
+            "COUNT_PACKETS_MB_PER_SECOND": self.count_packets_mb_per_second,
             "COUNT_PACKETS_TIMEOUT_SECONDS": self.count_packets_timeout_seconds,
             "JOB_LEASE_SECONDS": self.job_lease_seconds,
             "JOB_MAX_ATTEMPTS": self.job_max_attempts,

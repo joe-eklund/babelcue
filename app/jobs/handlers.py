@@ -40,10 +40,13 @@ class Handlers:
 
     def timeout(self, claim: Claim) -> float | None:
         """After this long the lease is no longer renewed (a hung mount, say)."""
-        return {
-            PROBE: self.settings.effective_probe_timeout + 120.0,
-            COUNT_PACKETS: self.settings.count_packets_timeout_seconds + 120.0,
-        }.get(claim.type)
+        if claim.type == PROBE:
+            return self.settings.effective_probe_timeout + 120.0
+        if claim.type == COUNT_PACKETS:
+            with self.new_session() as s:
+                size = s.scalar(select(MediaFile.size).where(MediaFile.id == claim.file_id))
+            return self.settings.count_packets_timeout(size or 0) + 120.0
+        return None
 
     def run(self, claim: Claim) -> None:
         {
@@ -158,7 +161,7 @@ class Handlers:
             return self._complete(claim)
         try:
             counts = parse_packet_counts(ffprobe.count_packets(self.settings, media.path))
-        except ProbeError as exc:
+        except (ProbeError, OSError) as exc:
             # The file stays classified as it was; only the extra evidence is missing.
             with self.new_session() as s:
                 self.queue.fail(s, claim, str(exc))
