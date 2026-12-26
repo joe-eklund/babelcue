@@ -159,13 +159,19 @@ With Podman, the last step is
 every change and once a day. The badge at the top shows the result and links to the list.
 
 **The one low vulnerability it lists is a false alarm.**
-[GHSA-xmj3-9gf7-h52w](https://github.com/advisories/GHSA-xmj3-9gf7-h52w) is about installing packages
-with `setuptools` on Windows. Babelcue's image is Linux, and the vulnerable file, `setuptools/wheel.py`,
-is not part of what the scanner found: a single module of `setuptools` 70.3.0 that `pip` bundles. The
-full `setuptools` in the image is a newer version with the fix. Both come with the
+[GHSA-xmj3-9gf7-h52w](https://github.com/advisories/GHSA-xmj3-9gf7-h52w) is in the file
+`setuptools/wheel.py`, which is not in what the scanner found: a single module of `setuptools` 70.3.0
+that `pip` bundles. `pip` lists it as the whole package. The full `setuptools` in the image is a newer
+version with the fix. Both come with the
 [Docker Hardened Image for Python](https://hub.docker.com/hardened-images/catalog/dhi/python) that
 Babelcue is built on, and the newest `pip` still bundles this version, so there is no update to install.
-It leaves the list once `pip` updates it or Docker publishes a statement about it.
+
+Docker explains the same finding for
+[another of its images](https://github.com/docker-hardened-images/advisories/blob/24935ea109ed332ee05de23cbdabc1b628626ff4/vex/miniconda3/dhi-miniconda3.vex.json),
+but has not done so for the Python image yet. Once it does, the finding leaves the list by itself:
+
+> The copy of setuptools that pip vendors (pip/_vendor/pkg_resources) contains only pkg_resources and
+> no setuptools/wheel.py, so the vulnerable code is not present in this image.
 
 Other scanners may also report CVE-2025-47273 and CVE-2026-59890 for the same module. Both are false
 alarms too. Docker's explanation for its image:
