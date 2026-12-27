@@ -1,3 +1,7 @@
+---
+icon: lucide/settings
+---
+
 # Settings
 
 Settings are in the file `.env`, next to `docker-compose.yml`. After a change, start the stack again:
@@ -16,16 +20,22 @@ Settings are in the file `.env`, next to `docker-compose.yml`. After a change, s
 
 The **Settings** page in Babelcue shows the values in effect. You can't change them there.
 
-If a setting has no effect, your `docker-compose.yml` may be older than the setting.
-[Download it again](install.md#1-download-the-files), but keep your `.env`.
+??? tip "A setting has no effect?"
+
+    Your `docker-compose.yml` may be older than the setting.
+    [Download it again](install.md#1-download-the-files), but keep your `.env`.
 
 ## Required
 
 | Setting | Meaning |
 | --- | --- |
-| `POSTGRES_PASSWORD` | The password of the database. Letters and digits only. The database keeps the one from its first start |
+| `POSTGRES_PASSWORD` | The password of the database. Letters and digits only |
 | `MEDIA_DIR` | The folder with your videos. Babelcue sees it as `/media` and can't write to it |
 | `PUID`, `PGID` | The user and group that read your videos. Without them, `1000` |
+
+!!! warning "Choose the password before the first start"
+
+    The database keeps the one from its first start.
 
 ## Your library
 
@@ -66,12 +76,19 @@ Babelcue compares tracks in the same language. One that is much smaller than the
 | `FORCED_MIN_FRAMES` | `3` | A track with fewer lines than this is ignored |
 | `FORCED_MIN_BYTES` | `100` | The same in bytes, for files that only say how large a track is |
 
-After a change to these, `MY_LANGUAGES` or `PREFER_ORIGINAL_AUDIO`, the results are updated without reading the files again.
+!!! success "No new scan needed"
+
+    After a change to these, `MY_LANGUAGES` or `PREFER_ORIGINAL_AUDIO`, the results are updated without
+    reading the files again.
 
 ## Image and database
 
 | Setting | Default | Meaning |
 | --- | --- | --- |
 | `BABELCUE_IMAGE` | `docker.io/joeeklund/babelcue:edge` | The [version](install.md#which-version-you-get) to run |
-| `POSTGRES_IMAGE` | `docker.io/library/postgres:18` | `dhi.io/postgres:18-debian13` is the hardened one. Choose before the first start: the two store data differently |
+| `POSTGRES_IMAGE` | `docker.io/library/postgres:18` | `dhi.io/postgres:18-debian13` is the hardened one |
 | `DATABASE_URL` | The included database | Another PostgreSQL server, such as `postgresql://user:password@host:5432/babelcue` |
+
+!!! warning "Choose the database image before the first start"
+
+    The normal and the hardened one store data differently.

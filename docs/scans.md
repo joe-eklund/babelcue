@@ -1,12 +1,41 @@
+---
+icon: lucide/radar
+---
+
 # How scans work
 
 A scan has up to three steps. You can use the results of each while the next one runs.
 
+<div class="grid cards steps" markdown>
+
+-   :lucide-folder-search: **[1. Find files](#1-find-files)**
+
+    ---
+
+    What is new or changed? Quick, even for a large library
+
+-   :lucide-audio-lines: **[2. Read the tracks](#2-read-the-tracks)**
+
+    ---
+
+    Which audio and subtitles does each file have?
+
+-   :lucide-list-ordered: **[3. Count subtitle lines](#3-count-subtitle-lines)**
+
+    ---
+
+    Only for files that don't say how many they have
+
+</div>
+
 ## 1. Find files
 
 Babelcue goes through your folders and compares the size and date of every file with the last scan. Only new
-and changed files go on to the next step. If a library is empty or can't be read, nothing in it is marked as
-gone, because that is what an unmounted disk looks like.
+and changed files go on to the next step.
+
+!!! success "An unmounted disk does no harm"
+
+    If a library is empty or can't be read, nothing in it is marked as gone.
 
 Trailers named like `Movie (2010)-trailer.mkv` are skipped, and [you can skip more](settings.md#your-library).
 Links to other folders (symbolic links) are not followed.
@@ -21,11 +50,27 @@ subtitle files next to the video. This is a quick look at a small part of the fi
 A track with far fewer lines than the others in its language is probably forced. Most files say how many
 lines each track has. If one doesn't, and it has several tracks in one language, Babelcue counts:
 
-- **From the index inside the file,** if it is an MKV. This usually takes about a second.
-- **By reading the whole file,** if there is no index or it leaves lines out. This can take minutes per file.
+<div class="grid cards" markdown>
 
-Whole files are read one at a time, and after everything else. To skip this step, set
-`COUNT_PACKETS_ENABLED=false`. Such files then keep the status they have without it.
+-   :lucide-zap: **From the index inside the file**
+
+    ---
+
+    If it is an MKV. This usually takes about a second.
+
+-   :lucide-hourglass: **By reading the whole file**
+
+    ---
+
+    If there is no index or it leaves lines out. This can take minutes per file.
+
+</div>
+
+Whole files are read one at a time, and after everything else.
+
+??? tip "Skip this step"
+
+    Set `COUNT_PACKETS_ENABLED=false`. Such files then keep the status they have without it.
 
 ## The queue
 
@@ -43,13 +88,19 @@ the longer it rests between short bursts of reading. It speeds up again by itsel
 | Half of the time | about 1.2 seconds |
 | Nearly always | 19 to 30 seconds |
 
-To read at full speed all the time, set `GIVE_WAY=false`. Other programs, such as a media server, may then
-stutter.
+??? tip "Read at full speed all the time"
+
+    Set `GIVE_WAY=false`. Other programs, such as a media server, may then stutter.
 
 ## Pause and rescan
 
-- **Pause** stops all reading until you press **Continue**, even after a restart. A file that was being read
-  completely starts over.
-- **Rescan** looks for changes now. Babelcue also does this by itself every 6 hours; the overview shows when.
-  The time counts from the end of the last scan, once every file it found is read.
-  `SCAN_INTERVAL_MINUTES` [changes that](settings.md#scans).
+:lucide-pause: **Pause**
+
+:   Stops all reading until you press **Continue**, even after a restart. A file that was being read
+    completely starts over.
+
+:lucide-refresh-cw: **Rescan**
+
+:   Looks for changes now. Babelcue also does this by itself every 6 hours; the overview shows when.
+    The time counts from the end of the last scan, once every file it found is read.
+    `SCAN_INTERVAL_MINUTES` [changes that](settings.md#scans).

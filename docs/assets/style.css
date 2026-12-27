@@ -53,3 +53,52 @@
 .md-typeset td:first-child code {
   white-space: nowrap;
 }
+
+/* Statuses, with the same names and colors as in the app (frontend/src/lib/format.ts). */
+.status {
+  white-space: nowrap;
+  font-weight: 600;
+}
+.status::before {
+  content: "";
+  display: inline-block;
+  width: 0.5rem;
+  height: 0.5rem;
+  margin-right: 0.4rem;
+  border-radius: 50%;
+  background: var(--dot);
+}
+.status.fixable { --dot: #00a6f4; }
+.status.derivable { --dot: #8e51ff; }
+.status.missing { --dot: #a800b7; }
+.status.image-only { --dot: #fb64b6; }
+.status.unknown { --dot: #90a1b9; }
+.status.error { --dot: #e7000b; }
+.status.ok { --dot: #009966; }
+.status.not-applicable { --dot: #cad5e2; }
+[data-md-color-scheme="slate"] .status.not-applicable { --dot: #45556c; }
+
+/* The theme's warnings are orange, but amber is only for the logo. */
+.md-typeset .admonition.warning,
+.md-typeset details.warning {
+  background-color: #e7000b1a;
+  border-color: #e7000b;
+}
+.md-typeset .warning > .admonition-title::before,
+.md-typeset .warning > summary::before {
+  background-color: #e7000b;
+}
+.md-typeset .warning > .admonition-title::after,
+.md-typeset .warning > summary::after {
+  color: #e7000b;
+}
+
+/* Icons before a bold name, and the three steps of a scan in one row. */
+.md-typeset .twemoji:has(+ strong) {
+  margin-right: 0.25rem;
+}
+@media (min-width: 60em) {
+  .md-typeset .grid.steps {
+    grid-template-columns: repeat(3, 1fr);
+  }
+}

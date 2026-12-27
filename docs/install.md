@@ -1,7 +1,13 @@
+---
+icon: lucide/download
+---
+
 # Install
 
-You need Docker with Compose, or rootless Podman 4.4 or later with `podman-compose` 1.6 or later. The image
-runs on amd64 and arm64.
+!!! info "What you need"
+
+    - Docker with Compose, or rootless Podman 4.4 or later with `podman-compose` 1.6 or later
+    - A machine with amd64 or arm64
 
 ## 1. Download the files
 
@@ -24,7 +30,9 @@ Open `.env` and set these four. All others are optional: see [Settings](settings
 
 That user needs permission to read the videos.
 
-If you need subtitles in another language than English, set `MY_LANGUAGES` too.
+!!! tip "Not English?"
+
+    If you need subtitles in another language than English, set `MY_LANGUAGES` too.
 
 ## 3. Start it
 
@@ -40,7 +48,25 @@ If you need subtitles in another language than English, set `MY_LANGUAGES` too.
     podman-compose -f docker-compose.yml -f compose.podman.yml up -d
     ```
 
-Open <http://localhost:8080>. The first scan starts by itself, and you can use the results while it runs.
+!!! success "Open <http://localhost:8080>"
+
+    The first scan starts by itself, and you can use the results while it runs.
+
+<div class="grid cards" markdown>
+
+-   :lucide-radar: **[How scans work](scans.md)**
+
+    ---
+
+    What Babelcue does while you wait
+
+-   :lucide-list-checks: **[Results and statuses](results.md)**
+
+    ---
+
+    What the list tells you, and what helps
+
+</div>
 
 ## Open it from other devices
 
@@ -53,7 +79,7 @@ At first, the dashboard only answers on the machine it runs on.
 
 To open it to your home network, set this in `.env` and start the stack again:
 
-```sh
+```sh title=".env"
 BIND_ADDR=0.0.0.0
 ```
 
@@ -69,7 +95,7 @@ new stack, and add the settings from `.env` as environment variables.
 `MEDIA_DIR` is one folder. If your movies and shows are in different places, use the folder that contains
 both, and list the ones to scan as Babelcue sees them, below `/media`:
 
-```sh
+```sh title=".env"
 MEDIA_DIR=/srv
 MEDIA_PATHS=/media/movies,/media/tv
 ```
@@ -89,8 +115,13 @@ systemctl --user enable podman-restart.service
 
 | Tag | Contents |
 | --- | --- |
-| `edge` | The newest code. The default, and the only tag until the first release |
-| `latest` | The newest release |
-| `2026.12.0` | One release, which never changes |
+| `edge` | :lucide-flask-conical: The newest code. The default, and the only tag until the first release |
+| `latest` | :lucide-package-check: The newest release |
+| `2026.12.0` | :lucide-pin: One release, which never changes |
 
-The images are on [Docker Hub](https://hub.docker.com/r/joeeklund/babelcue). To use another tag, set `BABELCUE_IMAGE` in `.env`, such as `docker.io/joeeklund/babelcue:latest`.
+The images are on [Docker Hub](https://hub.docker.com/r/joeeklund/babelcue). To use another
+tag, set:
+
+```sh title=".env"
+BABELCUE_IMAGE=docker.io/joeeklund/babelcue:latest
+```
