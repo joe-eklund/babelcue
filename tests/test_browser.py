@@ -171,7 +171,7 @@ def test_counting_is_shown_as_a_running_scan(page, s):
         VALUES ('done', now() - interval '20 minutes', now() - interval '10 minutes')"""))
     s.execute(text("""
         INSERT INTO job (type, state, priority, file_id, created_at, finished_at)
-        SELECT 'COUNT_PACKETS', CASE WHEN g > 5 THEN 'queued' ELSE 'done' END, 90, g,
+        SELECT 'COUNT_PACKETS', CASE WHEN g > 5 THEN 'queued' ELSE 'done' END, 95, g,
             now() - interval '10 minutes',
             CASE WHEN g <= 5 THEN now() - make_interval(mins => g) END
         FROM generate_series(1, 7) g"""))

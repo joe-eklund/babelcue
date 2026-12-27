@@ -172,7 +172,7 @@ class SubtitleTrack(Base):
     frame_count: Mapped[int | None] = mapped_column(BigInteger)
     byte_count: Mapped[int | None] = mapped_column(BigInteger)
     duration: Mapped[float | None] = mapped_column(Float)
-    stats_source: Mapped[str]  # tag, packet_count, sidecar, none
+    stats_source: Mapped[str]  # tag, index, packet_count, sidecar, none
 
 
 class Classification(Base):

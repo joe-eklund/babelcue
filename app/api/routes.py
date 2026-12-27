@@ -19,7 +19,7 @@ from app.api.query import SORTS, Filters
 from app.classify.languages import normalize
 from app.classify.store import classify_file, refresh_files
 from app.config import Settings, get_settings
-from app.jobs.queue import COUNT_PACKETS, PRIORITY_USER, PROBE, SCAN, JobQueue
+from app.jobs.queue import COUNT_PACKETS, PRIORITY_LAST, PRIORITY_USER, PROBE, SCAN, JobQueue
 from app.models import (
     STATUSES,
     AudioTrack,
@@ -234,14 +234,17 @@ def set_paused(body: PauseIn, s: Db):
     return Response(status_code=204)
 
 
-def _seconds_left(s: Session, type_: str, waiting: int, minutes: int, least: int) -> int | None:
-    """Time for the waiting jobs at the speed of the last minutes. None until enough
-    were finished to tell."""
+def _seconds_left(
+    s: Session, type_: str, waiting: int, minutes: int, least: int, priority: int = 0,
+) -> int | None:
+    """Time for the waiting jobs at the speed of the last minutes, of jobs with at least
+    this priority number. None until enough were finished to tell."""
     done, seconds = s.execute(text("""
         SELECT count(*), extract(epoch FROM now() - min(finished_at)) FROM job
-        WHERE type = :type AND finished_at > now() - make_interval(mins => :minutes)
+        WHERE type = :type AND priority >= :priority
+          AND finished_at > now() - make_interval(mins => :minutes)
           AND finished_at > coalesce((SELECT changed_at FROM scan_pause), '-infinity')
-    """), {"type": type_, "minutes": minutes}).one()
+    """), {"type": type_, "minutes": minutes, "priority": priority}).one()
     return round(waiting * float(seconds) / done) if done >= least and seconds >= 20 else None
 
 
@@ -288,9 +291,14 @@ def scan_status(s: Db, conf: Conf):
     if not paused and SCAN not in jobs and any(w["alive"] for w in workers):
         if PROBE in jobs:
             seconds_left = _seconds_left(s, PROBE, jobs[PROBE], minutes=5, least=20)
-        elif COUNT_PACKETS in jobs:  # whole files, so far fewer of them
+        elif COUNT_PACKETS in jobs and not s.scalar(text("""
+            SELECT EXISTS (SELECT 1 FROM job WHERE type = 'COUNT_PACKETS'
+                AND state IN ('queued', 'running') AND priority < :last)
+        """), {"last": PRIORITY_LAST}):
+            # Only whole files are left. Those counted from their index were far quicker.
             seconds_left = _seconds_left(
-                s, COUNT_PACKETS, jobs[COUNT_PACKETS], minutes=60, least=5)
+                s, COUNT_PACKETS, jobs[COUNT_PACKETS], minutes=60, least=5,
+                priority=PRIORITY_LAST)
     return {
         "last": _columns(last) if last else None,
         "automatic": conf.scan_interval_minutes > 0,

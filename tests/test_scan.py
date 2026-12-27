@@ -12,10 +12,16 @@ from app.classify.store import ROLLUP_SELECT
 from app.config import Settings
 from app.jobs.queue import COUNT_PACKETS, PROBE, RECLASSIFY, SCAN, JobQueue, LostLease
 from app.models import Job, MediaFile, ScanRun, SubtitleTrack
-from app.probe import ffprobe, pressure
+from app.probe import ffprobe, matroska, pressure
 from app.scanner import scan as scan_module
 from app.scanner.scan import Interrupted, Scanner
 from tests.media import Sub, srt
+
+
+@pytest.fixture
+def no_index(monkeypatch):
+    """As if no file had a usable index, so that all of it must be read."""
+    monkeypatch.setattr(matroska, "count_events", lambda path: None)
 
 
 def scan(worker):
@@ -90,14 +96,48 @@ def test_real_files_end_to_end(s, library, make_worker):
     check_rollups(s)
 
 
-def test_packet_count_finds_a_small_track(s, library, make_worker):
+def test_index_finds_a_small_track(s, library, make_worker, monkeypatch):
+    library.video("A (2001).mkv", audio=("eng", "fre"), statistics=False,
+                  subs=[Sub(events=70), Sub(codec="pgs", events=9), Sub(events=4)])
+    monkeypatch.setattr(ffprobe, "count_packets", None)  # must not be needed
+    worker = make_worker()
+    scan(worker)
+    drain(worker)
+    assert drain(worker, [COUNT_PACKETS]) == 1
+    assert statuses(s) == {"A (2001).mkv": "FIXABLE_UNTAGGED"}
+    assert s.execute(select(SubtitleTrack.frame_count, SubtitleTrack.stats_source)
+                     .order_by(SubtitleTrack.index)).all() == [
+        (70, "index"), (18, "index"), (4, "index")]
+    check_rollups(s)
+
+
+def test_files_without_an_index_are_read_last(s, library, make_worker, monkeypatch):
+    for name in "ABC":
+        library.video(f"{name} (2001).mkv", statistics=False,
+                      subs=[Sub(events=70), Sub(events=4)])
+    count_events = matroska.count_events
+    monkeypatch.setattr(matroska, "count_events",
+                        lambda path: None if "A (2001)" in path else count_events(path))
+    worker = make_worker()
+    scan(worker)
+    drain(worker)
+    for _ in range(3):
+        assert worker.run_one([COUNT_PACKETS])
+    assert open_jobs(s) == [("COUNT_PACKETS", "queued", 0, None)]
+    assert statuses(s) == {"A (2001).mkv": "DERIVABLE", "B (2001).mkv": "FIXABLE_UNTAGGED",
+                           "C (2001).mkv": "FIXABLE_UNTAGGED"}
+    assert drain(worker, [COUNT_PACKETS]) == 1
+    assert set(statuses(s).values()) == {"FIXABLE_UNTAGGED"}
+
+
+def test_packet_count_finds_a_small_track(s, library, make_worker, no_index):
     library.video("A (2001).mkv", subs=[Sub(events=70), Sub(events=4)], statistics=False)
     library.video("B (2001).mkv", subs=[Sub()], statistics=False)
     worker = make_worker()
     scan(worker)
     drain(worker)
     assert set(statuses(s).values()) == {"DERIVABLE"}
-    assert drain(worker, [COUNT_PACKETS]) == 1  # B has nothing to compare
+    assert drain(worker, [COUNT_PACKETS]) == 2  # index, then all of A; B has nothing to compare
     assert statuses(s)["A (2001).mkv"] == "FIXABLE_UNTAGGED"
     counts = s.execute(select(SubtitleTrack.frame_count, SubtitleTrack.stats_source)
                        .where(SubtitleTrack.stats_source == "packet_count")).all()
@@ -517,11 +557,12 @@ def test_pause_during_the_walk(s, library, make_worker, monkeypatch):
     assert s.scalar(text("SELECT count(*) FROM media_file WHERE missing_since IS NOT NULL")) == 0
 
 
-def test_pause_while_counting(s, library, make_worker, monkeypatch):
+def test_pause_while_counting(s, library, make_worker, monkeypatch, no_index):
     library.video("A (2001).mkv", subs=[Sub(events=70), Sub(events=4)], statistics=False)
     worker = make_worker()
     scan(worker)
     drain(worker)
+    assert worker.run_one([COUNT_PACKETS])  # looks for an index
     give_way = pressure.give_way
     monkeypatch.setattr(pressure, "give_way", lambda on_busy: pause())
     assert worker.run_one([COUNT_PACKETS])
@@ -535,12 +576,13 @@ def test_pause_while_counting(s, library, make_worker, monkeypatch):
     assert s.scalar(select(func.count()).where(SubtitleTrack.stats_source == "packet_count")) == 2
 
 
-def test_giving_way_is_shown(s, client, library, make_worker, monkeypatch):
+def test_giving_way_is_shown(s, client, library, make_worker, monkeypatch, no_index):
     library.video("A (2001).mkv", subs=[Sub(events=70), Sub(events=4)], statistics=False)
     worker = make_worker()
     worker.maintain()
     scan(worker)
     drain(worker)
+    assert worker.run_one([COUNT_PACKETS])  # looks for an index
     seen = []
 
     def shown():
