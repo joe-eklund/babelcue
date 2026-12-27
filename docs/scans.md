@@ -2,6 +2,9 @@
 icon: lucide/radar
 ---
 
+<!-- Our own copy, so that the theme does not load it from another site. -->
+<script src="/assets/mermaid-12.4.1.min.js"></script>
+
 # How scans work
 
 A scan has up to three steps. You can use the results of each while the next one runs.
@@ -25,6 +28,27 @@ A scan has up to three steps. You can use the results of each while the next one
     ---
 
     Only for files that don't say how many they have
+
+</div>
+
+This is how Babelcue decides what a file needs:
+
+<div class="diagram" markdown>
+
+```mermaid
+%%{init: {"flowchart": {"rankSpacing": 28, "nodeSpacing": 28, "padding": 10}}}%%
+flowchart TD
+  file([A video]) --> changed[New or changed?]
+  changed -- No --> keep([Keep the<br>last result])
+  changed -- Yes --> tracks[Read the tracks]
+  tracks --> need[Must lines<br>be counted?]
+  need -- No --> done([Result ready])
+  need -- Yes --> index[Complete index<br>in the file?]
+  index -- Yes --> quick[Count from<br>the index]
+  index -- No --> whole[Read the<br>whole file]
+  quick --> done
+  whole --> done
+```
 
 </div>
 

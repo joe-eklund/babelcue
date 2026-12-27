@@ -102,3 +102,11 @@
     grid-template-columns: repeat(3, 1fr);
   }
 }
+
+/* On a phone, a wide diagram scrolls sideways instead of getting too small to read. */
+.diagram {
+  overflow-x: auto;
+}
+.diagram.wide .mermaid {
+  min-width: 34rem;
+}

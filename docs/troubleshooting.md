@@ -22,7 +22,8 @@ Most answers are in the log of the worker, the part of Babelcue that reads your 
 
 The overview shows warnings from the last scan, and the log of the worker has more. Then check:
 
-1. `MEDIA_DIR` is right, and `MEDIA_PATHS`, if you set it, starts with `/media`.
+1. `MEDIA_DIR` is right. If you set `MEDIA_PATHS`, it lists the folders [as Babelcue sees
+   them](install.md#several-libraries), such as `/media/movies`.
 2. The user in `PUID` and `PGID` can read the videos and open the folders.
 
 ??? note "With Podman, if you can only read the videos through an extra group"

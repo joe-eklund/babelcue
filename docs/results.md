@@ -2,6 +2,9 @@
 icon: lucide/list-checks
 ---
 
+<!-- Our own copy, so that the theme does not load it from another site. -->
+<script src="/assets/mermaid-12.4.1.min.js"></script>
+
 # Results and statuses
 
 ## Which subtitle you need
@@ -51,6 +54,51 @@ you need a full English subtitle, and a forced one is not enough.
 | <span class="status error">Error</span> | The file could not be read | Check the file |
 | <span class="status ok">OK</span> | The subtitle you need exists | Nothing |
 | <span class="status not-applicable">Not applicable</span> | You said that it needs none | Nothing |
+
+Babelcue asks these questions in order, and the first answer that fits decides:
+
+<div class="diagram wide" markdown>
+
+```mermaid
+%%{init: {"flowchart": {"rankSpacing": 28, "nodeSpacing": 28, "padding": 10}}}%%
+flowchart TD
+  read[Can the file<br>be read?] -- No --> error([Error])
+  read -- Yes --> known[Is the audio<br>language labeled?]
+  known -- No --> unknown([Unknown])
+  known -- Yes --> mine[Is there audio in<br>your language?]
+  mine -- No --> full[A full subtitle in<br>your language?]
+  full -- Yes --> ok1([OK])
+  full -- No --> missing1([Missing])
+  mine -- Yes --> marked[A subtitle marked<br>as forced?]
+  marked -- Yes --> ok2([OK])
+  marked -- No --> looks[A text track that<br>looks forced?]
+  looks -- Yes --> fixable([Fixable])
+  looks -- No --> text[Any text<br>track?]
+  text -- Yes --> derivable([Derivable])
+  text -- No --> image[Any image<br>subtitles?]
+  image -- Yes --> only([Image only])
+  image -- No --> missing2([Missing])
+
+  classDef ok stroke:#009966,stroke-width:3px
+  classDef missing stroke:#a800b7,stroke-width:3px
+  classDef fixable stroke:#00a6f4,stroke-width:3px
+  classDef derivable stroke:#8e51ff,stroke-width:3px
+  classDef only stroke:#fb64b6,stroke-width:3px
+  classDef unknown stroke:#90a1b9,stroke-width:3px
+  classDef error stroke:#e7000b,stroke-width:3px
+  class ok1,ok2 ok
+  class missing1,missing2 missing
+  class fixable fixable
+  class derivable derivable
+  class only only
+  class unknown unknown
+  class error error
+```
+
+</div>
+
+If you set a status yourself, that one counts instead. With `PREFER_ORIGINAL_AUDIO=true`, "audio in your
+language" means the default audio track.
 
 !!! note "Not every file on the list has a problem"
 

@@ -61,7 +61,8 @@ icon = "fontawesome/brands/github"
 link = "https://github.com/joe-eklund/babelcue"
 name = "Babelcue on GitHub"
 
-# No Mermaid diagrams: the theme loads them from another site.
+# A page with a Mermaid diagram loads our own copy of it: see the top of docs/scans.md. Otherwise the theme
+# gets it from another site.
 [project.markdown_extensions]
 admonition = {}
 attr_list = {}
@@ -74,6 +75,6 @@ pymdownx.emoji.emoji_generator = "zensical.extensions.emoji.to_svg"
 pymdownx.emoji.emoji_index = "zensical.extensions.emoji.twemoji"
 pymdownx.highlight.pygments_lang_class = true
 pymdownx.inlinehilite = {}
-pymdownx.superfences = {}
+pymdownx.superfences.custom_fences = [{ name = "mermaid", class = "mermaid" }]
 pymdownx.tabbed.alternate_style = true
 pymdownx.tasklist.custom_checkbox = true
