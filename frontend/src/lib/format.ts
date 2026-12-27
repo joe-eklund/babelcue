@@ -20,7 +20,7 @@ export const STATUS_INFO: Record<Status, { label: string; dot: string; help: str
   },
   UNKNOWN: {
     label: 'Unknown', dot: 'bg-slate-400',
-    help: 'The audio language is not labelled.',
+    help: 'The audio language is not labeled.',
   },
   ERROR: { label: 'Error', dot: 'bg-red-600', help: 'The file could not be read.' },
   OK_TAGGED: {
@@ -41,7 +41,7 @@ export const formatName = (codec: string) => FORMAT_NAMES[codec] ?? codec
 
 const names = new Intl.DisplayNames(['en'], { type: 'language', fallback: 'code' })
 export function languageName(code: string | null): string {
-  if (!code) return 'Unlabelled'
+  if (!code) return 'Unlabeled'
   try {
     return names.of(code) ?? code
   } catch {

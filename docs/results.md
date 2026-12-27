@@ -20,7 +20,7 @@ Subtitles in other languages are never reported as missing.
 | **Derivable** | There is a full text track that a forced one could be made from | Find a forced subtitle, or make one |
 | **Missing** | There is no subtitle in your language | Find a subtitle |
 | **Image only** | There are only image subtitles (PGS or VobSub), and none is marked as forced | Find a text subtitle |
-| **Unknown** | The language of the audio is not labelled | Set the main language |
+| **Unknown** | The language of the audio is not labeled | Set the main language |
 | **Error** | The file could not be read | Check the file |
 | **OK** | The subtitle you need exists | Nothing |
 | **Not applicable** | You said that it needs none | Nothing |

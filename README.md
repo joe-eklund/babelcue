@@ -10,7 +10,7 @@
 Babelcue scans a video library, finds files that lack forced subtitles, and shows them in a
 dashboard. It never changes your media: the folder is mounted read-only.
 
-This is Phase 1: scanning, classification and the dashboard. It does not yet analyse audio or
+This is Phase 1: scanning, classification and the dashboard. It does not yet analyze audio or
 write subtitle files.
 
 > [!NOTE]
@@ -202,7 +202,7 @@ as Babelcue's are.
 | Derivable | A full text track exists that a forced one could be made from |
 | Missing | No subtitles in your language |
 | Image only | Only PGS or VobSub subtitles, none marked as forced |
-| Unknown | The audio language is not labelled |
+| Unknown | The audio language is not labeled |
 | Error | The file could not be read |
 | OK | The subtitle you need exists |
 | Not applicable | You said that it needs none |

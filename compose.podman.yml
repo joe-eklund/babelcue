@@ -8,6 +8,6 @@ services:
   worker:
     userns_mode: keep-id # the container user is you, with your access to the media
     security_opt:
-      - label=disable # on SELinux hosts, read the media without relabelling it
+      - label=disable # on SELinux hosts, read the media without relabeling it
     # If you can only read the media through a supplementary group, also add:
     # group_add: [keep-groups]
