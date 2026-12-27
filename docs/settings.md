@@ -32,6 +32,7 @@ If a setting has no effect, your `docker-compose.yml` may be older than the sett
 | Setting | Default | Meaning |
 | --- | --- | --- |
 | `MY_LANGUAGES` | `en` | The languages you understand, such as `en,fr`. See [which subtitle you need](results.md#which-subtitle-you-need) |
+| `PREFER_ORIGINAL_AUDIO` | `false` | Set `true` if you [don't watch dubs](results.md#if-you-prefer-the-original-audio) |
 | `MEDIA_PATHS` | `/media` | The folders to scan, as Babelcue sees them, separated by commas |
 | `VIDEO_EXTENSIONS` | `mkv,mp4,m4v,mov,avi,` `webm,ts,m2ts,wmv,mpg,mpeg` | The kinds of files to look at |
 | `IGNORE_PATTERNS` | `*-trailer.*` | Files and folders to skip, by name. `*` stands for anything. Your list replaces the default |
@@ -65,7 +66,7 @@ Babelcue compares tracks in the same language. One that is much smaller than the
 | `FORCED_MIN_FRAMES` | `3` | A track with fewer lines than this is ignored |
 | `FORCED_MIN_BYTES` | `100` | The same in bytes, for files that only say how large a track is |
 
-After a change to these or to `MY_LANGUAGES`, the results are updated without reading the files again.
+After a change to these, `MY_LANGUAGES` or `PREFER_ORIGINAL_AUDIO`, the results are updated without reading the files again.
 
 ## Image and database
 

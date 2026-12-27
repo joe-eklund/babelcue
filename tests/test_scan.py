@@ -303,6 +303,18 @@ def test_changed_thresholds_reclassify_without_probing(s, library, make_worker):
     assert drain(worker, [RECLASSIFY]) == 0
 
 
+def test_original_audio_setting_updates_results(s, library, make_worker):
+    library.video("A (2001).mkv", audio=("chi", "eng"), subs=[Sub()])
+    scan(make_worker())
+    drain(make_worker())
+    assert statuses(s)["A (2001).mkv"] == "DERIVABLE"
+    original = make_worker(prefer_original_audio=True)
+    original._queue_reclassify()
+    assert drain(original, [RECLASSIFY]) == 1
+    assert statuses(s)["A (2001).mkv"] == "OK_TAGGED"
+    check_rollups(s)
+
+
 def test_changed_languages_update_results_and_counts(s, library, make_worker):
     library.video("A (2001).mkv", audio=("chi",), statistics=False,
                   subs=[Sub(language="chi", events=70), Sub(language="chi", events=4), Sub()])

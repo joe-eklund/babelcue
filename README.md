@@ -93,6 +93,9 @@ MY_LANGUAGES=en,fr
 | Audio in one of your languages, even if it is not the default | A forced subtitle in that language, for the foreign parts |
 | No audio in your languages | A full subtitle in one of them, marked as forced or not |
 
+If you would rather watch videos in their original language than dubbed, set `PREFER_ORIGINAL_AUDIO=true`. You
+then need a full subtitle whenever the default audio is not in one of your languages.
+
 Subtitles in other languages are never reported as missing. After a change, start the stack again: the
 results are updated without reading the files again.
 
