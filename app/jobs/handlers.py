@@ -1,5 +1,6 @@
 """What each job type does. Slow work happens outside any transaction."""
 
+import logging
 import os
 from collections.abc import Callable
 from dataclasses import asdict
@@ -12,6 +13,7 @@ from app.classify.store import classify_file, lock_files, refresh_files, set_err
 from app.config import Settings
 from app.jobs.queue import (
     COUNT_PACKETS,
+    PRIORITY_LAST,
     PRIORITY_LOW,
     PROBE,
     RECLASSIFY,
@@ -20,12 +22,14 @@ from app.jobs.queue import (
     JobQueue,
 )
 from app.models import AudioTrack, Classification, MediaFile, SubtitleTrack
-from app.probe import ffprobe
+from app.probe import ffprobe, matroska
 from app.probe.ffprobe import ProbeError
 from app.probe.parser import PGS_CODECS, ProbeResult, parse, parse_packet_counts
 from app.scanner.scan import Interrupted, Scanner
 from app.scanner.sidecars import add_statistics, describe
 from app.scanner.walker import sidecars_of
+
+log = logging.getLogger(__name__)
 
 
 class Handlers:
@@ -165,6 +169,15 @@ class Handlers:
             result and result.needs_packet_count
         ):
             return self._complete(claim)
+        if claim.priority < PRIORITY_LAST:
+            # Quick for most files. The others go last, so that they hold up none of these.
+            if counts := self._counts_from_index(media):
+                return self._save_counts(claim, media, counts, "index")
+            log.info("no complete subtitle index, will read all of %s", media.path)
+            with self.new_session() as s:
+                self.queue.put_off(s, claim)
+                s.commit()
+            return
         try:
             counts = parse_packet_counts(
                 ffprobe.count_packets(
@@ -176,6 +189,27 @@ class Handlers:
                 self.queue.fail(s, claim, str(exc))
                 s.commit()
             return
+        self._save_counts(claim, media, counts, "packet_count")
+
+    def _counts_from_index(self, media: MediaFile) -> dict[int, int] | None:
+        try:
+            events = matroska.count_events(media.path)
+        except OSError:
+            return None  # Reading all of it will tell what is wrong.
+        with self.new_session() as s:
+            tracks = s.scalars(
+                select(SubtitleTrack.index).where(
+                    SubtitleTrack.file_id == media.id, SubtitleTrack.source == "embedded"
+                ).order_by(SubtitleTrack.index)
+            ).all()
+        # Both are in the order of the file.
+        if not events or len(tracks) != len(events):
+            return None
+        return dict(zip(tracks, events, strict=True))
+
+    def _save_counts(
+        self, claim: Claim, media: MediaFile, counts: dict[int, int], source: str,
+    ) -> None:
         with self.new_session() as s:
             self.queue.complete(s, claim)
             lock_files(s, [media.id])
@@ -189,7 +223,7 @@ class Handlers:
                 ):
                     if track.index in counts:
                         track.frame_count = counts[track.index]
-                        track.stats_source = "packet_count"
+                        track.stats_source = source
                 s.flush()
                 classify_file(s, self.settings, media.id)
                 refresh_files(s, [media.id])

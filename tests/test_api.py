@@ -258,6 +258,24 @@ def test_time_left(client, s, data):
     assert left() is None  # too few to tell
 
 
+def test_time_left_ignores_files_counted_from_their_index(client, s, data):
+    s.execute(text("INSERT INTO worker_heartbeat (worker_id, hostname) VALUES ('w', 'h')"))
+    # 6 whole files at 5 minutes each, and 100 quick ones.
+    s.execute(text("""
+        INSERT INTO job (type, state, priority, finished_at)
+        SELECT 'COUNT_PACKETS', 'done', 95, now() - make_interval(mins => 5 * g)
+        FROM generate_series(1, 6) g
+        UNION ALL SELECT 'COUNT_PACKETS', 'done', 90, now() - interval '1 minute'
+        FROM generate_series(1, 100)"""))
+    s.execute(text("INSERT INTO job (type, file_id, priority) VALUES "
+                   "('COUNT_PACKETS', 1, 95), ('COUNT_PACKETS', 2, 90)"))
+    s.commit()
+    assert client.get("/api/scan").json()["seconds_left"] is None  # may be quick or not
+    s.execute(text("DELETE FROM job WHERE file_id = 2"))
+    s.commit()
+    assert client.get("/api/scan").json()["seconds_left"] == 300
+
+
 def test_only_running_workers_are_listed(client, s):
     def names():
         return [(w["hostname"], w["alive"]) for w in client.get("/api/scan").json()["workers"]]

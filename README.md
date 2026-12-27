@@ -218,9 +218,10 @@ Good to know:
 - Trailers named like `Movie (2010)-trailer.mkv` are skipped. `IGNORE_PATTERNS` in `.env` changes which
   files and folders are. After you change it, press **Rescan**.
 - The last part of a scan is "Counting subtitle lines". Most files say how many lines each
-  subtitle track has. Files that do not, and have several tracks in one language, are read completely, one
-  at a time, to find a track with far fewer lines than the others: probably the forced one. This can take hours in a large library, but the results so
-  far are already usable. It uses the time that other programs leave the
+  subtitle track has. For files that do not, and have several tracks in one language, Babelcue counts them
+  to find a track with far fewer lines than the others: probably the forced one. The index inside most MKV
+  files gives the count in about a second. Files without a complete index are read completely, one at a time,
+  after all others. That can take hours if there are many, but the results so far are already usable. It uses the time that other programs leave the
   disks free: nearly all of it when they are quiet, very little when they are busy. The overview then says so. `COUNT_PACKETS_ENABLED=false` turns it off. If the rest
   of a scan is too heavy, set `PROBE_CONCURRENCY=1`.
 - Symbolic links to folders are not followed.
