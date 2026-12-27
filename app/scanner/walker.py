@@ -25,7 +25,7 @@ class Found:
 
 @dataclass
 class Walk:
-    """Iterate to walk. Afterwards, `unreadable` lists what could not be seen."""
+    """Iterate to walk. Afterward, `unreadable` lists what could not be seen."""
 
     root: str
     extensions: frozenset[str]

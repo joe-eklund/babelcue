@@ -5,7 +5,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass, field
 
 # Bump when the rules change, so workers recompute stored classifications.
-LOGIC_VERSION = 2
+LOGIC_VERSION = 3
 
 COMMENTARY = re.compile(r"comment", re.IGNORECASE)
 FORCED_TITLE = re.compile(r"forced|foreign|signs", re.IGNORECASE)
@@ -167,10 +167,10 @@ def classify(
     if lang is None:
         return result
 
-    unlabelled = [s.label for s in subtitles if s.language is None]
-    if unlabelled:
+    unlabeled = [s.label for s in subtitles if s.language is None]
+    if unlabeled:
         result.reasons.append(
-            f"Ignored {', '.join(unlabelled)}: the subtitle language is not labelled."
+            f"Ignored {', '.join(unlabeled)}: the subtitle language is not labeled."
         )
 
     if lang not in languages:
