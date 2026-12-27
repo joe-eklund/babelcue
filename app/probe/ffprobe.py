@@ -8,6 +8,7 @@ import tempfile
 import threading
 import time
 from collections.abc import Callable
+from functools import partial
 
 from app.config import Settings
 from app.probe import pressure
@@ -102,7 +103,8 @@ def count_packets(
         timer = threading.Timer(timeout, lambda: (expired.set(), process.kill()))
         timer.start()
         try:
-            _feed(source, process.stdin, Meter(size), checkpoint, on_busy, on_progress)
+            rest = partial(pressure.give_way, on_busy) if settings.give_way else lambda: None
+            _feed(source, process.stdin, Meter(size), rest, checkpoint, on_progress)
             process.wait()
         finally:
             timer.cancel()
@@ -118,17 +120,17 @@ def count_packets(
 
 
 def _feed(
-    source, target, meter: Meter, checkpoint: Callable[[], None],
-    on_busy: Callable[[], None], on_progress: Callable[[dict], None],
+    source, target, meter: Meter, rest: Callable[[], float | None],
+    checkpoint: Callable[[], None], on_progress: Callable[[dict], None],
 ) -> None:
-    """Copy the file, giving way whenever other programs wait for a disk."""
+    """Pipe the file to ffprobe, with a rest about every second: see pressure.give_way."""
     done, slice_start = 0, None  # None: it looks before the first read too
     try:
         with target:
             while True:
                 now = time.monotonic()
                 if slice_start is None or now >= slice_start + pressure.WORK_SECONDS:
-                    others = pressure.give_way(on_busy)
+                    others = rest()
                     if slice_start is not None:
                         meter.add(
                             done - meter.done, now - slice_start, time.monotonic() - now, others)

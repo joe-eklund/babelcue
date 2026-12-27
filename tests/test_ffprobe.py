@@ -40,6 +40,17 @@ def test_looks_before_reading(fake, video, monkeypatch):
     assert looks == [1]
 
 
+def test_full_speed_never_rests(fake, video, monkeypatch):
+    monkeypatch.setattr(pressure, "give_way", None)  # must not be called
+    monkeypatch.setattr(pressure, "WORK_SECONDS", 0)
+    checks, reports = [], []
+    result = count_packets(fake("echo \"{\\\"bytes\\\": $(wc -c)}\"", give_way=False), video,
+                           checkpoint=lambda: checks.append(1), on_progress=reports.append)
+    assert result == {"bytes": 4_000_000}
+    assert len(checks) == len(reports) > 1  # a pause still works, and the speed still shows
+    assert reports[-1]["others"] is None
+
+
 def test_progress_is_reported(fake, video, monkeypatch):
     monkeypatch.setattr(pressure, "give_way", lambda on_busy: 0.5)
     monkeypatch.setattr(pressure, "WORK_SECONDS", 0)
