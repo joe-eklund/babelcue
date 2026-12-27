@@ -110,7 +110,7 @@ and can't see these folders until you connect each one to a name inside it:
 | Folder on your server | Name inside Babelcue | Where you connect them |
 | --- | --- | --- |
 | `/mnt/pool/Video/Movies` | `/media` | `MEDIA_DIR` in `.env`. The name is always `/media` |
-| `/home/me/tv` | `/tv`, or any name you like | One line in a second file, below |
+| `/home/me/tv` | `/tv`, or any name you like | One line in `docker-compose.yml` |
 
 **First,** set the movies folder, and list both **names** as the ones to scan:
 
@@ -119,43 +119,45 @@ MEDIA_DIR=/mnt/pool/Video/Movies
 MEDIA_PATHS=/media,/tv
 ```
 
-**Then,** connect the shows folder. The line reads: folder on your server, name inside Babelcue, read-only.
+**Then,** connect the shows folder: add the last line here to `worker:`, at the end of the file. It reads:
+folder on your server, name inside Babelcue, read-only.
 
-=== "Docker"
-
-    Create this file next to `docker-compose.yml`. Docker reads it by itself.
-
-    ```yaml title="docker-compose.override.yml"
-    services:
-      worker:
-        volumes:
-          - /home/me/tv:/tv:ro
-    ```
-
-=== "Podman"
-
-    Add the last two lines below `worker:` in this file:
-
-    ```yaml title="compose.podman.yml"
-      worker:
-        userns_mode: keep-id
-        security_opt:
-          - label=disable
-        volumes:
-          - /home/me/tv:/tv:ro
-    ```
-
-=== "Portainer"
-
-    Add the last line to `worker:` in the stack:
-
-    ```yaml
-        volumes:
-          - ${MEDIA_DIR:?set it in .env}:/media:ro
-          - /home/me/tv:/tv:ro
-    ```
+```yaml title="docker-compose.yml" hl_lines="3"
+    volumes:
+      - ${MEDIA_DIR:?set it in .env}:/media:ro
+      - /home/me/tv:/tv:ro
+```
 
 Start the stack again. For more folders, add a line for each, and its name to `MEDIA_PATHS`.
+
+??? tip "Keep your line when you download `docker-compose.yml` again"
+
+    [A new download](update.md#update) replaces the file, and your line with it. You can add it again, or keep it in a file of
+    its own instead. The two are then used together:
+
+    === "Docker"
+
+        Create this file next to `docker-compose.yml`. Docker reads it by itself.
+
+        ```yaml title="docker-compose.override.yml"
+        services:
+          worker:
+            volumes:
+              - /home/me/tv:/tv:ro
+        ```
+
+    === "Podman"
+
+        Add the last two lines to `worker:` in the file you already have for Podman:
+
+        ```yaml title="compose.podman.yml" hl_lines="5 6"
+          worker:
+            userns_mode: keep-id
+            security_opt:
+              - label=disable
+            volumes:
+              - /home/me/tv:/tv:ro
+        ```
 
 !!! warning "Not below `/media`"
 

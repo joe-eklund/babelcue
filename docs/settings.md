@@ -23,7 +23,7 @@ The **Settings** page in Babelcue shows the values in effect. You can't change t
 ??? tip "A setting has no effect?"
 
     Your `docker-compose.yml` may be older than the setting.
-    [Download it again](install.md#1-download-the-files), but keep your `.env`.
+    [Download only that file again](update.md#update).
 
 ## Required
 

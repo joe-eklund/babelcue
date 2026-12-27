@@ -29,8 +29,12 @@ file was being read, that one starts over.
 
 !!! tip "To use new settings"
 
-    They sometimes need a newer `docker-compose.yml`. If you have not changed yours, you can
-    [download it again](install.md#1-download-the-files). Keep your `.env`.
+    They sometimes need a newer `docker-compose.yml`. This replaces only that file, so your `.env` stays. If
+    you changed yours, make the same change again afterwards.
+
+    ```sh
+    curl -fsSL -O https://raw.githubusercontent.com/joe-eklund/babelcue/master/docker-compose.yml
+    ```
 
 ## Back up
 
