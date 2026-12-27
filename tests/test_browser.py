@@ -66,9 +66,20 @@ def assert_header_fits(page, width):
     """The menu and the icons share one line, and nothing sticks out."""
     page.set_viewport_size({"width": width, "height": 600})
     menu = page.get_by_role("navigation", name="Main").bounding_box()
-    icon = page.get_by_role("link", name="Babelcue on GitHub").bounding_box()
+    icon = page.get_by_role("link", name="Documentation").bounding_box()
     assert icon["y"] < menu["y"] + menu["height"] / 2 < icon["y"] + icon["height"]
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+
+
+def test_links_to_the_docs(page):
+    page.goto("/settings")
+    docs = "https://docs.babelcue.com/"
+    for name, address in [
+        ("Documentation", docs), ("What each setting does", docs + "settings/"),
+        ("What to do", docs + "troubleshooting/#it-says-that-no-worker-is-running"),
+    ]:
+        expect(page.get_by_role("link", name=name)).to_have_attribute("href", address)
+    expect(page.get_by_role("link", name="Babelcue on GitHub")).to_be_visible()
 
 
 def titles(page):
