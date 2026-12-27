@@ -5,6 +5,7 @@
     uv run pytest -m browser
 """
 
+import os
 import re
 import socket
 import threading
@@ -179,7 +180,7 @@ def test_counting_is_shown_as_a_running_scan(page, s):
     s.commit()
     page.goto("/")
     expect(page.get_by_role("heading", name="Counting subtitle lines")).to_be_visible()
-    expect(page.get_by_text("5 of 7 files counted · about 2 minutes left")).to_be_visible()
+    expect(page.get_by_text("5 of 7 files counted")).to_be_visible()
     expect(page.get_by_role("progressbar")).to_have_attribute("aria-valuenow", "71")
     page.get_by_role("link", name="Settings").click()
     status = page.get_by_role("link", name="Scanning: 2 files left to count subtitle lines in")
@@ -239,6 +240,37 @@ def test_pause_and_continue(page, library, make_worker):
     page.get_by_role("button", name="Continue").click()
     expect(page.get_by_role("heading", name="Scan is queued")).to_be_visible()
     assert drain(worker, [SCAN]) == 1
+
+
+@pytest.mark.usefixtures("data")
+def test_queue_shows_what_is_left(page, s):
+    s.execute(text("UPDATE media_file SET size = 6000000000"))
+    s.execute(text("""
+        INSERT INTO job (type, state, file_id, priority, progress) VALUES
+        ('COUNT_PACKETS', 'running', 1, 95, '{"done": 1500000000, "size": 6000000000,
+            "per_second": 12000000, "reading": 0.2, "others": 0.75}'),
+        ('COUNT_PACKETS', 'queued', 2, 95, NULL)"""))
+    s.execute(text("INSERT INTO worker_heartbeat (worker_id, hostname) VALUES ('w', 'h')"))
+    s.commit()
+    page.goto("/")
+    expect(page.get_by_text("1.5 GB of 6.0 GB · 12.0 MB/s on average · reading 20% of the time · "
+                            "other programs wait for the disks 75% of the time")).to_be_visible()
+    page.get_by_role("link", name="See the queue").click()
+    expect(page.get_by_text("1 file is waiting · about 15 minutes left")).to_be_visible()
+    expect(page.get_by_text("10.5 GB to read")).to_be_visible()
+    expect(page.get_by_role("progressbar", name="Read of this file")).to_have_attribute(
+        "aria-valuenow", "25")
+    expect(page.locator("tbody tr")).to_have_count(1)
+    if shots := os.environ.get("SHOTS"):
+        for scheme in ("light", "dark"):
+            page.emulate_media(color_scheme=scheme)
+            for width in (1100, 375):
+                page.set_viewport_size({"width": width, "height": 800})
+                page.screenshot(path=f"{shots}/q-{scheme}-{width}.png", full_page=True)
+    page.set_viewport_size({"width": 320, "height": 900})
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+    page.locator("tbody a").click()
+    expect(page).to_have_url(re.compile("/files/2$"))
 
 
 @pytest.mark.usefixtures("data")

@@ -7,6 +7,7 @@ import { ThemeMenu } from '@/components/theme-menu'
 import { useRefreshOnScanChange } from '@/lib/api'
 import { FilePage } from '@/pages/file'
 import { OverviewPage } from '@/pages/overview'
+import { QueuePage } from '@/pages/queue'
 import { SettingsPage } from '@/pages/settings'
 import { TitlesPage } from '@/pages/titles'
 
@@ -45,6 +46,7 @@ export default function App() {
             <Route index element={<OverviewPage />} />
             <Route path="titles" element={<TitlesPage />} />
             <Route path="files/:id" element={<FilePage />} />
+            <Route path="queue" element={<QueuePage />} />
             <Route path="settings" element={<SettingsPage />} />
             <Route path="*" element={<p>This page does not exist. <Link to="/" className="underline">Go to the overview</Link></p>} />
           </Route>

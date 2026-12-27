@@ -2,6 +2,7 @@
 
 import logging
 import os
+import time
 from collections.abc import Callable
 from dataclasses import asdict
 from itertools import batched
@@ -30,6 +31,7 @@ from app.scanner.sidecars import add_statistics, describe
 from app.scanner.walker import sidecars_of
 
 log = logging.getLogger(__name__)
+REPORT_SECONDS = 5  # between two updates of the progress
 
 
 class Handlers:
@@ -181,7 +183,8 @@ class Handlers:
         try:
             counts = parse_packet_counts(
                 ffprobe.count_packets(
-                    self.settings, media.path, self._checkpoint, self.on_busy)
+                    self.settings, media.path, self._checkpoint, self.on_busy,
+                    self._reporter(claim))
             )
         except (ProbeError, OSError) as exc:
             # The file stays classified as it was; only the extra evidence is missing.
@@ -190,6 +193,20 @@ class Handlers:
                 s.commit()
             return
         self._save_counts(claim, media, counts, "packet_count")
+
+    def _reporter(self, claim: Claim) -> Callable[[dict], None]:
+        reported_at = float("-inf")
+
+        def report(progress: dict) -> None:
+            nonlocal reported_at
+            if time.monotonic() - reported_at < REPORT_SECONDS:
+                return
+            reported_at = time.monotonic()
+            with self.new_session() as s:
+                self.queue.report(s, claim, progress)
+                s.commit()
+
+        return report
 
     def _counts_from_index(self, media: MediaFile) -> dict[int, int] | None:
         try:

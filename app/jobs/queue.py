@@ -1,5 +1,6 @@
 """Job queue in PostgreSQL. Everything else goes through JobQueue, so it can be swapped."""
 
+import json
 from collections.abc import Iterable
 from dataclasses import dataclass
 
@@ -87,7 +88,8 @@ class JobQueue:
     def _own(self, s: Session, claim: Claim, assignments: str, **params) -> None:
         done = s.execute(
             text(f"""
-                UPDATE job SET locked_by = NULL, lease_expires_at = NULL, {assignments}
+                UPDATE job SET locked_by = NULL, lease_expires_at = NULL, progress = NULL,
+                    {assignments}
                 WHERE id = :id AND state = 'running'
                   AND locked_by = :worker AND attempts = :attempts
             """),
@@ -134,11 +136,23 @@ class JobQueue:
                  "lease": self.lease_seconds},
             )
 
+    def report(self, s: Session, claim: Claim, progress: dict) -> None:
+        """Let the pages show how far a long job is."""
+        s.execute(
+            text("""
+                UPDATE job SET progress = CAST(:progress AS jsonb)
+                WHERE id = :id AND state = 'running'
+                  AND locked_by = :worker AND attempts = :attempts
+            """),
+            {"id": claim.id, "worker": claim.worker_id, "attempts": claim.attempts,
+             "progress": json.dumps(progress)},
+        )
+
     def recover_expired(self, s: Session) -> list[tuple[str, int | None]]:
         """Requeue jobs of dead workers. Returns (type, file_id) of those given up on."""
         rows = s.execute(
             text("""
-                UPDATE job SET locked_by = NULL, lease_expires_at = NULL,
+                UPDATE job SET locked_by = NULL, lease_expires_at = NULL, progress = NULL,
                     state = CASE WHEN attempts >= :max THEN 'failed' ELSE 'queued' END,
                     finished_at = CASE WHEN attempts >= :max THEN now() END,
                     error = 'The worker stopped while running this job.'
