@@ -3,13 +3,14 @@
 import logging
 import os
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from dataclasses import asdict
 from itertools import batched
 
-from sqlalchemy import delete, func, select, update
+from sqlalchemy import delete, func, select, text, update
 from sqlalchemy.orm import Session
 
+from app.classify.rules import LABELS_SINCE
 from app.classify.store import classify_file, lock_files, refresh_files, set_error
 from app.config import Settings
 from app.jobs.queue import (
@@ -247,6 +248,18 @@ class Handlers:
 
     # RECLASSIFY
 
+    def _read_labels_again(self, s: Session, file_ids: Iterable[int]) -> None:
+        """Earlier versions stored 'no speech' and 'multiple languages' as unlabeled."""
+        ids = s.scalars(text("""
+            UPDATE media_file m SET scan_state = 'pending' FROM classification c
+            WHERE m.id = ANY(:ids) AND c.file_id = m.id AND m.scan_state = 'done'
+              AND split_part(c.rules_version, ':', 1)::int < :since
+              AND (SELECT a.language IS NULL FROM audio_track a WHERE a.file_id = m.id
+                   ORDER BY a.is_default DESC, a.index LIMIT 1)
+            RETURNING m.id
+        """), {"ids": list(file_ids), "since": LABELS_SINCE}).all()
+        self.queue.enqueue(s, PROBE, ids, reason="to read the audio label again")
+
     def reclassify(self, claim: Claim) -> None:
         """Apply changed thresholds or rules to stored tracks, without probing again."""
         with self.new_session() as s:
@@ -259,6 +272,7 @@ class Handlers:
             self._checkpoint()
             with self.new_session() as s:
                 lock_files(s, batch)
+                self._read_labels_again(s, batch)
                 unclear = [
                     file_id for file_id in batch
                     if (result := classify_file(s, self.settings, file_id))

@@ -53,7 +53,7 @@ you need a full English subtitle, and a forced one is not enough.
 | <span class="status unknown">Unknown</span> | The language of the audio is not labeled | Set the main language |
 | <span class="status error">Error</span> | The file could not be read | Check the file |
 | <span class="status ok">OK</span> | The subtitle you need exists | Nothing |
-| <span class="status not-applicable">Not applicable</span> | You said that it needs none | Nothing |
+| <span class="status not-applicable">Not applicable</span> | There is nothing to translate, or you said so | Nothing |
 
 Babelcue asks these questions in order, and the first answer that fits decides:
 
@@ -98,7 +98,8 @@ flowchart TD
 
 </div>
 
-If you set a status yourself, that one counts instead. With `PREFER_ORIGINAL_AUDIO=true`, "audio in your
+If you set a status yourself, that one counts instead. [Silent movies](#silent-movies-and-mixed-languages) skip
+these questions. With `PREFER_ORIGINAL_AUDIO=true`, "audio in your
 language" means the default audio track.
 
 !!! note "Not every file on the list has a problem"
@@ -109,6 +110,20 @@ language" means the default audio track.
 !!! tip "Why did it get this status?"
 
     Open a file to see its tracks and the reasons.
+
+### Silent movies and mixed languages
+
+Two labels on the audio have a meaning of their own. Plex shows them as the language of the track.
+
+| Label | What Babelcue does |
+| --- | --- |
+| **No linguistic content** (`zxx`) | There is no speech, as in a silent movie. With a subtitle in your language it is <span class="status ok">OK</span>, without one <span class="status not-applicable">Not applicable</span> |
+| **Multiple languages** (`mul`) | The title of the track decides, such as "Japanese and English". If it names your language, you need a forced subtitle for the rest. If it names only others, you need a full one. If it names none, the status is <span class="status unknown">Unknown</span> |
+
+!!! note "Babelcue can't read text in the picture yet"
+
+    Title cards in another language, and subtitles that are already part of the picture, are not noticed. Set
+    the status of such a movie yourself: Missing for the first, Not applicable for the second.
 
 ## Decide for yourself
 

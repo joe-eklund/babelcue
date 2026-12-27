@@ -1,5 +1,7 @@
 """Language code normalization: 'eng', 'en-US' and 'English' all become 'en'."""
 
+import re
+
 # ISO 639-1 | ISO 639-2 and other codes seen in the wild | English name
 _TABLE = """
 ar|ara|arabic
@@ -94,6 +96,22 @@ def normalize(tag: str | None) -> str | None:
         return _CODES[base]
     # Rare but valid ISO 639-3 codes are kept as they are.
     return base if len(base) == 3 and base.isascii() and base.isalpha() else None
+
+
+# Labels that say something about the audio, though they name no language.
+NO_SPEECH, MULTIPLE = "zxx", "mul"
+
+
+def of_audio(tag: str | None) -> str | None:
+    """normalize(), but these two labels are kept. See classify/rules.py for their meaning."""
+    base = (tag or "").strip().lower().replace("_", "-").split("-")[0]
+    return base if base in (NO_SPEECH, MULTIPLE) else normalize(tag)
+
+
+def named_in(title: str | None) -> list[str]:
+    """The languages that a title such as 'Japanese and English' names, in its order."""
+    words = re.findall(r"[a-z]+", (title or "").lower())
+    return list(dict.fromkeys(_NAMES[w] for w in words if w in _NAMES))
 
 
 def from_filename_token(token: str) -> str | None:

@@ -2,7 +2,7 @@
 
 from dataclasses import dataclass, field
 
-from app.classify.languages import normalize
+from app.classify.languages import normalize, of_audio
 
 BITMAP_CODECS = {"hdmv_pgs_subtitle", "dvd_subtitle", "dvb_subtitle", "xsub"}
 PGS_CODECS = {"hdmv_pgs_subtitle"}
@@ -107,6 +107,7 @@ def parse(data: dict, path: str) -> ProbeResult:
             "is_default": bool(disposition.get("default")),
         }
         if kind == "audio":
+            common["language"] = of_audio(_clean(tags.get("LANGUAGE")))
             result.audio.append(
                 AudioInfo(**common, channels=_number(stream.get("channels"), int))
             )

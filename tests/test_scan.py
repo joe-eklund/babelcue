@@ -315,6 +315,34 @@ def test_original_audio_setting_updates_results(s, library, make_worker):
     check_rollups(s)
 
 
+def test_audio_labels_from_before_they_were_kept(s, library, make_worker):
+    library.video("Silent (1922).mkv", audio=("zxx",))
+    library.video("Unlabeled (2001).mkv", audio=(None,))
+    library.video("English (2001).mkv")
+    worker = make_worker()
+    scan(worker)
+    drain(worker)
+    after = {"Silent (1922).mkv": "NOT_APPLICABLE", "Unlabeled (2001).mkv": "UNKNOWN",
+             "English (2001).mkv": "MISSING"}
+    assert statuses(s) == after
+    # As version 3 left it.
+    s.execute(text("UPDATE audio_track SET language = NULL WHERE language = 'zxx'"))
+    s.execute(text("UPDATE classification SET status = 'UNKNOWN' WHERE status = 'NOT_APPLICABLE'"))
+    s.execute(text("UPDATE classification SET rules_version = '3' || substr(rules_version, 2)"))
+    s.commit()
+    worker._queue_reclassify()
+    assert drain(worker, [RECLASSIFY]) == 1
+    assert statuses(s)["Silent (1922).mkv"] == "UNKNOWN"
+    assert drain(worker) == 2  # not the English one
+    assert statuses(s) == after
+    check_rollups(s)
+    # Only once, also when the rules or settings change again.
+    changed = make_worker(forced_max_ratio=0.5)
+    changed._queue_reclassify()
+    assert drain(changed, [RECLASSIFY]) == 1
+    assert drain(changed) == 0
+
+
 def test_changed_languages_update_results_and_counts(s, library, make_worker):
     library.video("A (2001).mkv", audio=("chi",), statistics=False,
                   subs=[Sub(language="chi", events=70), Sub(language="chi", events=4), Sub()])

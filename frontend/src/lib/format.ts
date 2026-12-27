@@ -29,7 +29,7 @@ export const STATUS_INFO: Record<Status, { label: string; dot: string; help: str
   },
   NOT_APPLICABLE: {
     label: 'Not applicable', dot: 'bg-slate-300 dark:bg-slate-600',
-    help: 'Marked as not needing forced subtitles.',
+    help: 'There is nothing to translate.',
   },
 }
 
