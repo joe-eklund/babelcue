@@ -48,6 +48,7 @@ flowchart TD
   index -- No --> whole[Read the<br>whole file]
   quick --> done
   whole --> done
+  linkStyle default stroke-width:2px
 ```
 
 </div>

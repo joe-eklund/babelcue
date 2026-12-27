@@ -110,3 +110,11 @@
 .diagram.wide .mermaid {
   min-width: 34rem;
 }
+
+/* Diagrams: clear lines, also in dark mode. */
+:root > * {
+  --md-mermaid-edge-color: #4a5378;
+}
+[data-md-color-scheme="slate"] {
+  --md-mermaid-edge-color: #d5d9e6;
+}

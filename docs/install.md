@@ -104,15 +104,22 @@ MEDIA_PATHS=/media/movies,/media/tv
 
 ### In different places
 
-Say your movies are in `/mnt/pool/Video/Movies` and your shows in `/home/me/tv`. `MEDIA_DIR` is the first
-folder, which Babelcue sees as `/media`. Give the second one a name of its own, here `/tv`:
+Say your movies are in `/mnt/pool/Video/Movies` and your shows in `/home/me/tv`. Babelcue runs in a container
+and can't see these folders until you connect each one to a name inside it:
+
+| Folder on your server | Name inside Babelcue | Where you connect them |
+| --- | --- | --- |
+| `/mnt/pool/Video/Movies` | `/media` | `MEDIA_DIR` in `.env`. The name is always `/media` |
+| `/home/me/tv` | `/tv`, or any name you like | One line in a second file, below |
+
+**First,** set the movies folder, and list both **names** as the ones to scan:
 
 ```sh title=".env"
 MEDIA_DIR=/mnt/pool/Video/Movies
 MEDIA_PATHS=/media,/tv
 ```
 
-Then connect that name to the folder:
+**Then,** connect the shows folder. The line reads: folder on your server, name inside Babelcue, read-only.
 
 === "Docker"
 
@@ -148,8 +155,7 @@ Then connect that name to the folder:
           - /home/me/tv:/tv:ro
     ```
 
-Start the stack again. For more folders, add a line and a name for each. `:ro` means read-only, so Babelcue
-can't change your videos.
+Start the stack again. For more folders, add a line for each, and its name to `MEDIA_PATHS`.
 
 !!! warning "Not below `/media`"
 

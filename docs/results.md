@@ -93,6 +93,7 @@ flowchart TD
   class only only
   class unknown unknown
   class error error
+  linkStyle default stroke-width:2px
 ```
 
 </div>
