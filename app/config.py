@@ -26,6 +26,7 @@ class Settings(BaseSettings):
     scan_interval_minutes: int = Field(360, ge=0)
     count_packets_enabled: bool = True
     count_packets_timeout_seconds: int = Field(1800, gt=0)
+    give_way: bool = True
 
     # None means "use the storage profile's default" (see the properties below).
     probe_concurrency: int | None = Field(None, ge=1, le=64)
@@ -141,6 +142,7 @@ class Settings(BaseSettings):
             "SCAN_INTERVAL_MINUTES": self.scan_interval_minutes,
             "TZ": self.tz or "Not set: your browser's time zone",
             "COUNT_PACKETS_ENABLED": self.count_packets_enabled,
+            "GIVE_WAY": self.give_way,
             "COUNT_PACKETS_TIMEOUT_SECONDS": self.count_packets_timeout_seconds,
             "JOB_LEASE_SECONDS": self.job_lease_seconds,
             "JOB_MAX_ATTEMPTS": self.job_max_attempts,

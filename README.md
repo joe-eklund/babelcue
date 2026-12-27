@@ -221,10 +221,13 @@ Good to know:
   subtitle track has. For files that do not, and have several tracks in one language, Babelcue counts them
   to find a track with far fewer lines than the others: probably the forced one. The index inside most MKV
   files gives the count in about a second. Files without a complete index are read completely, one at a time,
-  after all others. That can take hours if there are many, but the results so far are already usable. It uses the time that other programs leave the
-  disks free: nearly all of it when they are quiet, very little when they are busy. The overview then says so. **See the queue**, on the overview, lists the files that are left,
-  what each still needs, and how fast the current one is being read. `COUNT_PACKETS_ENABLED=false` turns it off. If the rest
-  of a scan is too heavy, set `PROBE_CONCURRENCY=1`.
+  after all others. That can take hours if there are many, but the results so far are already usable. **See the
+  queue**, on the overview, lists the files that are left, what each still needs, and how fast the current
+  one is being read. `COUNT_PACKETS_ENABLED=false` turns the counting off.
+- While it reads whole files, Babelcue uses the time that other programs leave the disks free: most of it
+  when they are quiet, very little when they are busy. The overview then says so. `GIVE_WAY=false` reads at
+  full speed all the time instead, which can make other programs stutter.
+- If the rest of a scan is too heavy, set `PROBE_CONCURRENCY=1`.
 - Symbolic links to folders are not followed.
 - With several filters on, the numbers beside the filter options can count a series whose matching
   properties belong to different episodes. The list itself is exact.
