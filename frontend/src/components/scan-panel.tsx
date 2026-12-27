@@ -41,11 +41,12 @@ export function ScanPanel() {
         <div aria-live="polite">
           <h2 className="font-medium">{headline}</h2>
           <p className="text-sm text-muted-foreground tabular-nums">
-            {number(overview.files - overview.pending)} of {number(overview.files)} files read
+            {checking
+              ? `${number(scan.counted)} of ${number(scan.counted + counting)} files counted`
+              : `${number(overview.files - overview.pending)} of ${number(overview.files)} files read`}
             {last && !walking && !checking && last.finished_at &&
               ` · ${number(last.files_new)} new, ${number(last.files_changed)} changed, ${number(last.files_missing)} gone in the last scan`}
             {walking && last?.state === 'running' && ` · ${number(last.files_seen)} files seen so far`}
-            {checking && ` · ${number(scan.counted)} of ${number(scan.counted + counting)} files counted`}
             {scan.seconds_left !== null && ` · ${timeLeft(scan.seconds_left)}`}
             {counting > 0 && !checking && ` · ${number(counting)} waiting for a subtitle count`}
           </p>
@@ -57,12 +58,14 @@ export function ScanPanel() {
             </p>
           )}
           {checking && !paused && (
-            <p className="mt-1 max-w-prose text-sm text-muted-foreground">
-              The scan is still running. Most files say how many lines each subtitle track has. These have
-              several tracks in one language and do not, so Babelcue counts them: from the index inside the
-              file if it can, or else by reading it completely. A track with far fewer lines than the others is
-              probably the forced one. You can already use the results so far.
-            </p>
+            <details className="mt-1 max-w-prose text-sm text-muted-foreground">
+              <summary className="cursor-pointer">You can already use the results. Why is it counting?</summary>
+              <p className="mt-1">
+                These files have several subtitle tracks in one language and do not say how long each is. One
+                with far fewer lines than the others is probably the forced one. Counting is quick if the file
+                has a complete index, and slow if all of it must be read.
+              </p>
+            </details>
           )}
         </div>
         <div className="flex gap-2">
@@ -84,7 +87,7 @@ export function ScanPanel() {
       </div>
       {walking && !probing && !paused ? <Bar value={null} label="Scan running" /> : probing > 0 && <Bar value={done} label="Files read" />}
       {checking && <Bar value={(scan.counted / (scan.counted + counting)) * 100} label="Files counted" />}
-      {scan.reading && <Reading file={scan.reading} />}
+      {scan.reading && <Reading file={scan.reading} short />}
       {scan.giving_way && <GivingWay />}
       {probing + counting > 0 && (
         <p className="text-sm"><Link to="/queue" className="underline underline-offset-4">See the queue</Link></p>

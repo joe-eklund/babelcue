@@ -253,9 +253,21 @@ def test_queue_shows_what_is_left(page, s):
     s.execute(text("INSERT INTO worker_heartbeat (worker_id, hostname) VALUES ('w', 'h')"))
     s.commit()
     page.goto("/")
+    expect(page.get_by_text("1.5 GB of 6.0 GB · 12.0 MB/s", exact=True)).to_be_visible()
+    reason = page.get_by_text("is probably the forced one")
+    expect(reason).to_be_hidden()
+    if shots := os.environ.get("SHOTS"):
+        s.execute(text("UPDATE worker_heartbeat SET gave_way_at = now() + interval '1 minute'"))
+        s.commit()
+        expect(page.get_by_text("Giving way to other programs")).to_be_visible()
+        for width in (1100, 375):
+            page.set_viewport_size({"width": width, "height": 520})
+            page.screenshot(path=f"{shots}/o-{width}.png")
+    page.get_by_text("Why is it counting?").click()
+    expect(reason).to_be_visible()
+    page.get_by_role("link", name="See the queue").click()
     expect(page.get_by_text("1.5 GB of 6.0 GB · 12.0 MB/s on average · reading 20% of the time · "
                             "other programs wait for the disks 75% of the time")).to_be_visible()
-    page.get_by_role("link", name="See the queue").click()
     expect(page.get_by_text("1 file is waiting · about 15 minutes left")).to_be_visible()
     expect(page.get_by_text("10.5 GB to read")).to_be_visible()
     expect(page.get_by_role("progressbar", name="Read of this file")).to_have_attribute(
