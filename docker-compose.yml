@@ -15,6 +15,7 @@ x-environment: &environment
   MEDIA_PATHS: ${MEDIA_PATHS:-/media}
   VIDEO_EXTENSIONS: ${VIDEO_EXTENSIONS:-mkv,mp4,m4v,mov,avi,webm,ts,m2ts,wmv,mpg,mpeg}
   MY_LANGUAGES: ${MY_LANGUAGES:-en}
+  PREFER_ORIGINAL_AUDIO: ${PREFER_ORIGINAL_AUDIO:-false}
   # No colon: an empty value turns it off.
   IGNORE_PATTERNS: ${IGNORE_PATTERNS-*-trailer.*}
   STORAGE_PROFILE: ${STORAGE_PROFILE:-local}

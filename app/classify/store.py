@@ -186,6 +186,7 @@ def classify_file(s: Session, settings: Settings, file_id: int) -> Result | None
                    settings.forced_min_bytes),
         _language_override(s, file_id),
         settings.languages,
+        settings.prefer_original_audio,
     )
     values = {
         "status": result.status,

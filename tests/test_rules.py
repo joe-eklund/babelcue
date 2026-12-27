@@ -120,6 +120,40 @@ def test_viewer_language(audio, subs, language, status, matched):
     assert not result.needs_packet_count
 
 
+@pytest.mark.parametrize(("audio", "subs", "status", "matched"), [
+    (ZH_EN, [], "MISSING", None),
+    (ZH_EN, [sub()], "OK_TAGGED", 0),
+    (ZH_EN, [sub(kind="bitmap")], "OK_TAGGED", 0),
+    # A forced subtitle is for the dub, unless its size says otherwise.
+    (ZH_EN, [sub(is_forced=True)], "MISSING", None),
+    (ZH_EN, [sub(title="Signs & Songs")], "MISSING", None),
+    (ZH_EN, [sub(is_forced=True), sub(3)], "OK_TAGGED", 1),
+    (ZH_EN, [sub(is_forced=True, frame_count=900), sub(3, "zh", frame_count=1000)],
+     "OK_TAGGED", 0),
+    (ZH_EN, [sub(is_forced=True, frame_count=20), sub(3, "zh", frame_count=1000)],
+     "MISSING", None),
+    (ZH_EN, [sub(is_forced=True, frame_count=20),
+             sub(3, "fr", is_forced=True, frame_count=20)], "MISSING", None),
+    # Without a dub, nothing changes, nor if the default audio is in the viewer's language.
+    (ZH, [sub(is_forced=True)], "OK_TAGGED", 0),
+    ([Audio(1, "zh", True), Audio(2, "en", title="Commentary")], [sub(is_forced=True)],
+     "OK_TAGGED", 0),
+    ([Audio(1, "en", True), Audio(2, "zh")], [sub()], "DERIVABLE", 0),
+])
+def test_prefer_original_audio(audio, subs, status, matched):
+    result = classify(audio, subs, prefer_original=True)
+    assert (result.status, result.matched) == (status, matched)
+
+
+def test_prefer_original_audio_says_why():
+    result = classify(ZH_EN, [sub(is_forced=True)], prefer_original=True)
+    assert result.reasons[1:] == [
+        "You need a full subtitle to watch it in 'zh' (PREFER_ORIGINAL_AUDIO). "
+        "Audio track #2 is a 'en' dub.",
+        "Track #2 is a forced subtitle, probably for the dub.",
+    ]
+
+
 def test_several_viewer_languages():
     audio = [Audio(1, "zh", True), Audio(2, "fr"), Audio(3, "en")]
     assert classify(audio, [], languages=["en", "fr"]).main_language == "en"

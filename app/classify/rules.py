@@ -5,7 +5,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass, field
 
 # Bump when the rules change, so workers recompute stored classifications.
-LOGIC_VERSION = 2
+LOGIC_VERSION = 3
 
 COMMENTARY = re.compile(r"comment", re.IGNORECASE)
 FORCED_TITLE = re.compile(r"forced|foreign|signs", re.IGNORECASE)
@@ -67,21 +67,26 @@ def main_language(audio: Sequence[Audio]) -> tuple[str | None, str | None, str]:
     return None, None, "No audio track has a usable language tag."
 
 
+def _understood(audio: Sequence[Audio], languages: Sequence[str]) -> Audio | None:
+    """The track in one of the viewer's languages that they would choose."""
+    spoken = [a for a in audio if not COMMENTARY.search(a.title or "")]
+    return next((a for x in languages for a in spoken if a.language == x), None)
+
+
 def watched_language(
-    audio: Sequence[Audio], languages: Sequence[str]
+    audio: Sequence[Audio], languages: Sequence[str], prefer_original: bool = False
 ) -> tuple[str | None, str | None, str]:
     """The language the viewer will hear: one of theirs if the file has it, else the
-    main language. Return (language, source, reason)."""
+    main language. With prefer_original always the main one, which stands in for the
+    original. Return (language, source, reason)."""
     main = main_language(audio)
-    if main[0] in languages:
+    if main[0] in languages or prefer_original:
         return main
-    spoken = [a for a in audio if not COMMENTARY.search(a.title or "")]
-    for language in languages:
-        if track := next((a for a in spoken if a.language == language), None):
-            return (
-                language, "my_language",
-                f"Audio track #{track.index} is in '{language}', one of your languages.",
-            )
+    if track := _understood(audio, languages):
+        return (
+            track.language, "my_language",
+            f"Audio track #{track.index} is in '{track.language}', one of your languages.",
+        )
     return main
 
 
@@ -125,14 +130,23 @@ def _can_compare(track: Subtitle, others: Sequence[Subtitle]) -> bool:
     )
 
 
+def _says_forced(track: Subtitle) -> bool:
+    return track.is_forced or bool(FORCED_TITLE.search(track.title or ""))
+
+
 def _foreign(
-    result: Result, subtitles: Sequence[Subtitle], languages: Sequence[str], t: Thresholds
+    result: Result, subtitles: Sequence[Subtitle], languages: Sequence[str], t: Thresholds,
+    dub: Audio | None = None,
 ) -> Result:
-    """Nothing is spoken in the viewer's languages, so they need every line translated.
-    A full subtitle does that, whether or not it is marked as forced."""
+    """The viewer does not understand what they hear, so they need every line translated.
+    A full subtitle does that, whether or not it is marked as forced. But if there is also
+    a dub in their language, a forced one is probably made for that, and not full."""
     wanted = " or ".join(f"'{x}'" for x in languages)
     result.reasons.append(
         f"You need a full subtitle, because there is no audio in {wanted} (MY_LANGUAGES)."
+        if dub is None else
+        f"You need a full subtitle to watch it in '{result.main_language}' "
+        f"(PREFER_ORIGINAL_AUDIO). Audio track #{dub.index} is a '{dub.language}' dub."
     )
     partial = []
     for i, sub in enumerate(subtitles):
@@ -140,6 +154,10 @@ def _foreign(
             continue
         if small := _small_reason(sub, [s for j, s in enumerate(subtitles) if j != i], t):
             partial.append(f"{sub.label} is not a full subtitle: it {small}.")
+            continue
+        full = [s for j, s in enumerate(subtitles) if j != i and not _says_forced(s)]
+        if dub and _says_forced(sub) and not _can_compare(sub, full):
+            partial.append(f"{sub.label} is a forced subtitle, probably for the dub.")
             continue
         result.status, result.matched = "OK_TAGGED", i
         result.reasons.append(f"{sub.label} is a '{sub.language}' subtitle.")
@@ -155,14 +173,16 @@ def classify(
     thresholds: Thresholds | None = None,
     language_override: str | None = None,
     languages: Sequence[str] = ("en",),
+    prefer_original: bool = False,
 ) -> Result:
-    """`languages` are the ones the viewer understands."""
+    """`languages` are the ones the viewer understands. With prefer_original, they do not
+    want to watch a dub."""
     t = thresholds or Thresholds()
     if language_override:
         lang, source = language_override, "override"
         why = f"Main language was set to '{lang}' by hand."
     else:
-        lang, source, why = watched_language(audio, languages)
+        lang, source, why = watched_language(audio, languages, prefer_original)
     result = Result("UNKNOWN", lang, source, reasons=[why])
     if lang is None:
         return result
@@ -174,7 +194,8 @@ def classify(
         )
 
     if lang not in languages:
-        return _foreign(result, subtitles, languages, t)
+        dub = _understood(audio, languages) if prefer_original else None
+        return _foreign(result, subtitles, languages, t, dub)
 
     mine = [(i, s) for i, s in enumerate(subtitles) if s.language == lang]
 

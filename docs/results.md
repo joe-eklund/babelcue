@@ -12,6 +12,22 @@ This depends on the languages you understand, which you set with
 
 Subtitles in other languages are never reported as missing.
 
+### If you prefer the original audio
+
+Say a movie is in Chinese and also has an English dub. Babelcue expects you to watch the dub, so it looks for
+a forced English subtitle. If you would rather watch it in Chinese, set `PREFER_ORIGINAL_AUDIO=true`. Then
+you need a full English subtitle, and a forced one is not enough.
+
+| English subtitles in the file | Normally | With `PREFER_ORIGINAL_AUDIO=true` |
+| --- | --- | --- |
+| None | Missing | Missing |
+| Only a forced one | OK | Missing |
+| Only a full one | Derivable | OK |
+| Both | OK | OK |
+
+Babelcue takes the default audio track for the original. If the dub is the default, it still goes by the dub.
+Videos whose default audio is in one of your languages are not affected.
+
 ## What the statuses mean
 
 | Status | Meaning | What helps |

@@ -22,6 +22,7 @@ class Settings(BaseSettings):
     video_extensions: str = DEFAULT_EXTENSIONS
     ignore_patterns: str = "*-trailer.*"
     my_languages: str = "en"
+    prefer_original_audio: bool = False
     storage_profile: Literal["local", "network"] = "local"
     scan_interval_minutes: int = Field(360, ge=0)
     count_packets_enabled: bool = True
@@ -124,8 +125,8 @@ class Settings(BaseSettings):
         from app.classify.rules import LOGIC_VERSION
 
         return (
-            f"{LOGIC_VERSION}:{self.my_languages}:{self.forced_max_ratio}:"
-            f"{self.forced_min_frames}:{self.forced_min_bytes}"
+            f"{LOGIC_VERSION}:{self.my_languages}:{self.prefer_original_audio}:"
+            f"{self.forced_max_ratio}:{self.forced_min_frames}:{self.forced_min_bytes}"
         )
 
     def public_view(self) -> dict:
@@ -134,6 +135,7 @@ class Settings(BaseSettings):
             "DATABASE_URL": make_url(self.database_url).render_as_string(hide_password=True),
             "MEDIA_PATHS": self.roots,
             "MY_LANGUAGES": self.languages,
+            "PREFER_ORIGINAL_AUDIO": self.prefer_original_audio,
             "VIDEO_EXTENSIONS": sorted(self.extensions),
             "IGNORE_PATTERNS": self.ignored_names,
             "STORAGE_PROFILE": self.storage_profile,
