@@ -44,3 +44,4 @@ dev = [
     "pytest-xdist>=3.9.0",
     "ruff>=0.17.8",
 ]
+docs = ["zensical>=0.1.8"]
