@@ -1,7 +1,13 @@
+---
+icon: lucide/download
+---
+
 # Install
 
-You need Docker with Compose, or rootless Podman 4.4 or later with `podman-compose` 1.6 or later. The image
-runs on amd64 and arm64.
+!!! info "What you need"
+
+    - Docker with Compose, or rootless Podman 4.4 or later with `podman-compose` 1.6 or later
+    - A machine with amd64 or arm64
 
 ## 1. Download the files
 
@@ -24,7 +30,9 @@ Open `.env` and set these four. All others are optional: see [Settings](settings
 
 That user needs permission to read the videos.
 
-If you need subtitles in another language than English, set `MY_LANGUAGES` too.
+!!! tip "Not English?"
+
+    If you need subtitles in another language than English, set `MY_LANGUAGES` too.
 
 ## 3. Start it
 
@@ -40,7 +48,25 @@ If you need subtitles in another language than English, set `MY_LANGUAGES` too.
     podman-compose -f docker-compose.yml -f compose.podman.yml up -d
     ```
 
-Open <http://localhost:8080>. The first scan starts by itself, and you can use the results while it runs.
+!!! success "Open <http://localhost:8080>"
+
+    The first scan starts by itself, and you can use the results while it runs.
+
+<div class="grid cards" markdown>
+
+-   :lucide-radar: **[How scans work](scans.md)**
+
+    ---
+
+    What Babelcue does while you wait
+
+-   :lucide-list-checks: **[Results and statuses](results.md)**
+
+    ---
+
+    What the list tells you, and what helps
+
+</div>
 
 ## Open it from other devices
 
@@ -53,7 +79,7 @@ At first, the dashboard only answers on the machine it runs on.
 
 To open it to your home network, set this in `.env` and start the stack again:
 
-```sh
+```sh title=".env"
 BIND_ADDR=0.0.0.0
 ```
 
@@ -66,15 +92,80 @@ new stack, and add the settings from `.env` as environment variables.
 
 ## Several libraries
 
-`MEDIA_DIR` is one folder. If your movies and shows are in different places, use the folder that contains
-both, and list the ones to scan as Babelcue sees them, below `/media`:
+### Below one folder
 
-```sh
+Say your videos are in `/srv/movies` and `/srv/tv`. Set `MEDIA_DIR` to the folder that contains both, and
+list the ones to scan as Babelcue sees them, below `/media`:
+
+```sh title=".env"
 MEDIA_DIR=/srv
 MEDIA_PATHS=/media/movies,/media/tv
 ```
 
-You can then filter by library, and a library that is not mounted does not affect the others.
+### In different places
+
+Say your movies are in `/mnt/pool/Video/Movies` and your shows in `/home/me/tv`. Babelcue runs in a container
+and can't see these folders until you connect each one to a name inside it:
+
+| Folder on your server | Name inside Babelcue | Where you connect them |
+| --- | --- | --- |
+| `/mnt/pool/Video/Movies` | `/media` | `MEDIA_DIR` in `.env`. The name is always `/media` |
+| `/home/me/tv` | `/tv`, or any name you like | One line in `docker-compose.yml` |
+
+**First,** set the movies folder, and list both **names** as the ones to scan:
+
+```sh title=".env"
+MEDIA_DIR=/mnt/pool/Video/Movies
+MEDIA_PATHS=/media,/tv
+```
+
+**Then,** connect the shows folder: add the last line here to `worker:`, at the end of the file. It reads:
+folder on your server, name inside Babelcue, read-only.
+
+```yaml title="docker-compose.yml" hl_lines="3"
+    volumes:
+      - ${MEDIA_DIR:?set it in .env}:/media:ro
+      - /home/me/tv:/tv:ro
+```
+
+Start the stack again. For more folders, add a line for each, and its name to `MEDIA_PATHS`.
+
+??? tip "Keep your line when you download `docker-compose.yml` again"
+
+    [A new download](update.md#update) replaces the file, and your line with it. You can add it again, or keep it in a file of
+    its own instead. The two are then used together:
+
+    === "Docker"
+
+        Create this file next to `docker-compose.yml`. Docker reads it by itself.
+
+        ```yaml title="docker-compose.override.yml"
+        services:
+          worker:
+            volumes:
+              - /home/me/tv:/tv:ro
+        ```
+
+    === "Podman"
+
+        Add the last two lines to `worker:` in the file you already have for Podman:
+
+        ```yaml title="compose.podman.yml" hl_lines="5 6"
+          worker:
+            userns_mode: keep-id
+            security_opt:
+              - label=disable
+            volumes:
+              - /home/me/tv:/tv:ro
+        ```
+
+!!! warning "Not below `/media`"
+
+    Use a name such as `/tv`, not `/media/tv`. `/media` is read-only, so nothing can be added inside it.
+
+### What you get
+
+You can filter by library, and a library that is not mounted does not affect the others.
 
 ## Keep it running with Podman
 
@@ -89,8 +180,13 @@ systemctl --user enable podman-restart.service
 
 | Tag | Contents |
 | --- | --- |
-| `edge` | The newest code. The default, and the only tag until the first release |
-| `latest` | The newest release |
-| `2026.12.0` | One release, which never changes |
+| `edge` | :lucide-flask-conical: The newest code. The default, and the only tag until the first release |
+| `latest` | :lucide-package-check: The newest release |
+| `2026.12.0` | :lucide-pin: One release, which never changes |
 
-The images are on [Docker Hub](https://hub.docker.com/r/joeeklund/babelcue). To use another tag, set `BABELCUE_IMAGE` in `.env`, such as `docker.io/joeeklund/babelcue:latest`.
+The images are on [Docker Hub](https://hub.docker.com/r/joeeklund/babelcue). To use another
+tag, set:
+
+```sh title=".env"
+BABELCUE_IMAGE=docker.io/joeeklund/babelcue:latest
+```

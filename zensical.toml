@@ -17,7 +17,7 @@ nav = [
   { "Use" = [
     { "How scans work" = "scans.md" },
     { "Results and statuses" = "results.md" },
-    { "Problems and answers" = "problems.md" },
+    { "Troubleshooting" = "troubleshooting.md" },
   ] },
   { "Babelcue and the Index" = "babelcue-and-index.md" },
 ]
@@ -28,6 +28,7 @@ logo = "babelcue-brand/icon.svg"
 favicon = "babelcue-brand/favicon.svg"
 font = false # assets/style.css has it, so that pages load nothing from other sites
 features = [
+  "content.code.annotate",
   "content.code.copy",
   "content.tabs.link",
   "navigation.footer",
@@ -60,13 +61,20 @@ icon = "fontawesome/brands/github"
 link = "https://github.com/joe-eklund/babelcue"
 name = "Babelcue on GitHub"
 
+# A page with a Mermaid diagram loads our own copy of it: see the top of docs/scans.md. Otherwise the theme
+# gets it from another site.
 [project.markdown_extensions]
 admonition = {}
 attr_list = {}
+def_list = {}
 md_in_html = {}
 tables = {}
 toc.permalink = true
+pymdownx.details = {}
+pymdownx.emoji.emoji_generator = "zensical.extensions.emoji.to_svg"
+pymdownx.emoji.emoji_index = "zensical.extensions.emoji.twemoji"
 pymdownx.highlight.pygments_lang_class = true
 pymdownx.inlinehilite = {}
-pymdownx.superfences = {}
+pymdownx.superfences.custom_fences = [{ name = "mermaid", class = "mermaid" }]
 pymdownx.tabbed.alternate_style = true
+pymdownx.tasklist.custom_checkbox = true

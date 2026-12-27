@@ -69,7 +69,7 @@ Everything else is at **[docs.babelcue.com](https://docs.babelcue.com/)**:
 - [Update and back up](https://docs.babelcue.com/update/)
 - [How scans work](https://docs.babelcue.com/scans/)
 - [Results and statuses](https://docs.babelcue.com/results/)
-- [Problems and answers](https://docs.babelcue.com/problems/)
+- [Troubleshooting](https://docs.babelcue.com/troubleshooting/)
 
 ## Build it yourself
 

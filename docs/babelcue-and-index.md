@@ -1,3 +1,7 @@
+---
+icon: lucide/link
+---
+
 # Babelcue and the Index
 
 Babelcue checks your files. Babelcue Index will know the titles. Each works without the other.
@@ -8,7 +12,7 @@ Babelcue checks your files. Babelcue Index will know the titles. Each works with
 
 ## How they differ
 
-|  | Babelcue | Babelcue Index |
+|  | :lucide-server: Babelcue | :lucide-globe: Babelcue Index |
 | --- | --- | --- |
 | **What it is** | An app that you run on your own server | A free website |
 | **What it answers** | Do my files have the subtitles I need? | Does this movie or show need forced subtitles at all? |
@@ -22,17 +26,17 @@ The Index can tell. With both, the titles that really need something come first.
 
 <div class="flow" markdown>
 <div markdown>
-**Babelcue**
+**:lucide-server: Babelcue**
 
 On your server. Knows your files.
 </div>
 <div class="between" markdown>
-**Only if you turn it on**
+:lucide-arrow-left-right: **Only if you turn it on**
 
 Babelcue asks about titles. The Index answers which of them need forced subtitles.
 </div>
 <div markdown>
-**Babelcue Index**
+**:lucide-globe: Babelcue Index**
 
 A website. Knows the titles.
 </div>
@@ -40,10 +44,33 @@ A website. Knows the titles.
 
 ## Your privacy
 
-- **Everything is off by default.** Babelcue does not contact the Index unless you turn it on.
-- **Asking and sending are separate.** You can look titles up without ever sharing anything.
-- **Lookups don't name your titles.** Babelcue sends the first part of a scrambled code that many titles
-  share, gets the answers for all of them, and picks out yours on your own server.
-- **Your videos and file names stay with you.**
+<div class="grid cards" markdown>
+
+-   :lucide-toggle-left: **Everything is off by default**
+
+    ---
+
+    Babelcue does not contact the Index unless you turn it on.
+
+-   :lucide-split: **Asking and sending are separate**
+
+    ---
+
+    You can look titles up without ever sharing anything.
+
+-   :lucide-eye-off: **Lookups don't name your titles**
+
+    ---
+
+    Babelcue sends the first part of a scrambled code that many titles share, gets the answers for all of
+    them, and picks out yours on your own server.
+
+-   :lucide-lock: **Your videos and file names stay with you**
+
+    ---
+
+    They never leave your server.
+
+</div>
 
 This page will explain how to turn it on and off once the Index is online.
