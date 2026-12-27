@@ -1,6 +1,7 @@
-import { Gauge, Pause, Play, RefreshCw, TriangleAlert } from 'lucide-react'
+import { Pause, Play, RefreshCw, TriangleAlert } from 'lucide-react'
 import { Link } from 'react-router'
 import { Bar } from '@/components/bar'
+import { GivingWay } from '@/components/giving-way'
 import { Reading } from '@/components/reading'
 import { Button } from '@/components/ui/button'
 import { isBusy, useOverview, usePauseScans, useScan, useStartScan } from '@/lib/api'
@@ -84,14 +85,7 @@ export function ScanPanel() {
       {walking && !probing && !paused ? <Bar value={null} label="Scan running" /> : probing > 0 && <Bar value={done} label="Files read" />}
       {checking && <Bar value={(scan.counted / (scan.counted + counting)) * 100} label="Files counted" />}
       {scan.reading && <Reading file={scan.reading} />}
-      {scan.giving_way && (
-        <p role="status" className="text-sm">
-          <Gauge aria-hidden className="mr-1.5 inline size-4 align-text-bottom" />
-          <span className="font-medium">Giving way to other programs:</span> the disks are busy, so Babelcue
-          reads in short bursts and leaves most of the time to them. It speeds up by itself when the disks are
-          quieter.
-        </p>
-      )}
+      {scan.giving_way && <GivingWay />}
       {probing + counting > 0 && (
         <p className="text-sm"><Link to="/queue" className="underline underline-offset-4">See the queue</Link></p>
       )}

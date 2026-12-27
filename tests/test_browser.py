@@ -284,6 +284,11 @@ def test_giving_way_to_other_programs(page, s):
     status.click()
     notice = page.get_by_text("Giving way to other programs")
     expect(notice).to_be_visible()
+    page.get_by_role("link", name="See the queue").click()
+    expect(page.get_by_role("heading", name="Queue")).to_be_visible()
+    expect(notice).to_be_visible()
+    if shots := os.environ.get("SHOTS"):
+        page.screenshot(path=f"{shots}/giving-way.png")
     s.execute(text("UPDATE worker_heartbeat SET gave_way_at = NULL"))
     s.commit()
     expect(notice).to_have_count(0)
