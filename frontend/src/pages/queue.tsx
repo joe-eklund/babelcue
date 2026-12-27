@@ -1,4 +1,5 @@
 import { Link, useSearchParams } from 'react-router'
+import { GivingWay } from '@/components/giving-way'
 import { Reading } from '@/components/reading'
 import { Failure } from '@/components/status'
 import { Button } from '@/components/ui/button'
@@ -82,11 +83,12 @@ export function QueuePage() {
         </section>
       )}
 
-      {(scan.reading || short.length > 0) && (
+      {(scan.reading || scan.giving_way || short.length > 0) && (
         <section aria-labelledby="now">
           <h2 id="now" className="mb-3 font-medium">Now</h2>
           <div className="grid gap-4 rounded-xl border p-4">
             {scan.reading && <Reading file={scan.reading} />}
+            {scan.giving_way && <GivingWay />}
             {short.map((file) => (
               <div key={file.id} className="text-sm">
                 <Name file={file} />
