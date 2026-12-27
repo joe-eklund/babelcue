@@ -2,10 +2,14 @@
 
 import re
 from collections.abc import Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
+
+from app.classify.languages import MULTIPLE, NO_SPEECH, named_in
 
 # Bump when the rules change, so workers recompute stored classifications.
-LOGIC_VERSION = 3
+LOGIC_VERSION = 4
+# Before this version, the labels NO_SPEECH and MULTIPLE were not stored.
+LABELS_SINCE = 4
 
 COMMENTARY = re.compile(r"comment", re.IGNORECASE)
 FORCED_TITLE = re.compile(r"forced|foreign|signs", re.IGNORECASE)
@@ -88,6 +92,52 @@ def watched_language(
             f"Audio track #{track.index} is in '{track.language}', one of your languages.",
         )
     return main
+
+
+def _resolve_multiple(
+    audio: Sequence[Audio], languages: Sequence[str]
+) -> tuple[list[Audio], list[str]]:
+    """Give tracks labeled as multiple languages the one that matters to the viewer: theirs
+    if the title names it, as only the rest then needs translating. Return (audio, reasons)."""
+    resolved, reasons = [], []
+    for track in audio:
+        if track.language == MULTIPLE:
+            named = named_in(track.title)
+            mine = next((x for x in languages if x in named), None)
+            track = replace(track, language=mine or next(iter(named), None))
+            reasons.append(
+                f"Audio track #{track.index} is labeled as multiple languages, and its title "
+                + (f"names {', '.join(repr(x) for x in named)}." if named else
+                   "does not say which.")
+            )
+        resolved.append(track)
+    return resolved, reasons
+
+
+def _is_silent(audio: Sequence[Audio]) -> bool:
+    """The main track has no speech, and no other one has any, except for commentary."""
+    main = next((a for a in audio if a.is_default), audio[0] if audio else None)
+    return main is not None and main.language == NO_SPEECH and not any(
+        a.language not in (None, NO_SPEECH) and not COMMENTARY.search(a.title or "")
+        for a in audio
+    )
+
+
+def _silent(subtitles: Sequence[Subtitle], languages: Sequence[str]) -> Result:
+    """Such as a silent movie. A subtitle can only be for text in the picture."""
+    result = Result("NOT_APPLICABLE", NO_SPEECH, "default_flag", reasons=[
+        "The audio is labeled as having no speech (no linguistic content)."
+    ])
+    for i, sub in enumerate(subtitles):
+        if sub.language in languages:
+            result.status, result.matched = "OK_TAGGED", i
+            result.reasons.append(f"{sub.label} is a '{sub.language}' subtitle.")
+            return result
+    result.reasons.append(
+        "Babelcue can't see whether there are title cards in another language. If there are, "
+        "set the status to Missing."
+    )
+    return result
 
 
 def _events(track: Subtitle) -> float | None:
@@ -178,12 +228,16 @@ def classify(
     """`languages` are the ones the viewer understands. With prefer_original, they do not
     want to watch a dub."""
     t = thresholds or Thresholds()
+    audio, notes = _resolve_multiple(audio, languages)
+    if not language_override and _is_silent(audio):
+        return _silent(subtitles, languages)
+    audio = [replace(a, language=None) if a.language == NO_SPEECH else a for a in audio]
     if language_override:
         lang, source = language_override, "override"
         why = f"Main language was set to '{lang}' by hand."
     else:
         lang, source, why = watched_language(audio, languages, prefer_original)
-    result = Result("UNKNOWN", lang, source, reasons=[why])
+    result = Result("UNKNOWN", lang, source, reasons=[*notes, why])
     if lang is None:
         return result
 
