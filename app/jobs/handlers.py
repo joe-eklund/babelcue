@@ -173,9 +173,12 @@ class Handlers:
             return self._complete(claim)
         if claim.priority < PRIORITY_LAST:
             # Quick for most files. The others go last, so that they hold up none of these.
-            if counts := self._counts_from_index(media):
+            try:
+                counts = self._counts_from_index(media)
+            except (matroska.Unusable, OSError) as exc:
+                log.info("no complete subtitle index (%s), will read all of %s", exc, media.path)
+            else:
                 return self._save_counts(claim, media, counts, "index")
-            log.info("no complete subtitle index, will read all of %s", media.path)
             with self.new_session() as s:
                 self.queue.put_off(s, claim)
                 s.commit()
@@ -208,21 +211,17 @@ class Handlers:
 
         return report
 
-    def _counts_from_index(self, media: MediaFile) -> dict[int, int] | None:
-        try:
-            events = matroska.count_events(media.path)
-        except OSError:
-            return None  # Reading all of it will tell what is wrong.
+    def _counts_from_index(self, media: MediaFile) -> dict[int, int]:
+        events = matroska.count_events(media.path)
         with self.new_session() as s:
             tracks = s.scalars(
                 select(SubtitleTrack.index).where(
                     SubtitleTrack.file_id == media.id, SubtitleTrack.source == "embedded"
                 ).order_by(SubtitleTrack.index)
             ).all()
-        # Both are in the order of the file.
-        if not events or len(tracks) != len(events):
-            return None
-        return dict(zip(tracks, events, strict=True))
+        if len(tracks) != len(events):
+            raise matroska.Unusable(f"{len(events)} subtitle tracks instead of {len(tracks)}")
+        return dict(zip(tracks, events, strict=True))  # both are in the order of the file
 
     def _save_counts(
         self, claim: Claim, media: MediaFile, counts: dict[int, int], source: str,

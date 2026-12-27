@@ -21,7 +21,10 @@ from tests.media import Sub, srt
 @pytest.fixture
 def no_index(monkeypatch):
     """As if no file had a usable index, so that all of it must be read."""
-    monkeypatch.setattr(matroska, "count_events", lambda path: None)
+    def count_events(path):
+        raise matroska.Unusable("no index")
+
+    monkeypatch.setattr(matroska, "count_events", count_events)
 
 
 def scan(worker):
@@ -111,19 +114,26 @@ def test_index_finds_a_small_track(s, library, make_worker, monkeypatch):
     check_rollups(s)
 
 
-def test_files_without_an_index_are_read_last(s, library, make_worker, monkeypatch):
+def test_files_without_an_index_are_read_last(s, library, make_worker, monkeypatch, caplog):
     for name in "ABC":
         library.video(f"{name} (2001).mkv", statistics=False,
                       subs=[Sub(events=70), Sub(events=4)])
     count_events = matroska.count_events
-    monkeypatch.setattr(matroska, "count_events",
-                        lambda path: None if "A (2001)" in path else count_events(path))
+
+    def all_but_a(path):
+        if "A (2001)" in path:
+            raise matroska.Unusable("no index")
+        return count_events(path)
+
+    monkeypatch.setattr(matroska, "count_events", all_but_a)
+    caplog.set_level("INFO", "app.jobs.handlers")
     worker = make_worker()
     scan(worker)
     drain(worker)
     for _ in range(3):
         assert worker.run_one([COUNT_PACKETS])
     assert open_jobs(s) == [("COUNT_PACKETS", "queued", 0, None)]
+    assert "no complete subtitle index (no index), will read all of" in caplog.text
     assert statuses(s) == {"A (2001).mkv": "DERIVABLE", "B (2001).mkv": "FIXABLE_UNTAGGED",
                            "C (2001).mkv": "FIXABLE_UNTAGGED"}
     assert drain(worker, [COUNT_PACKETS]) == 1
