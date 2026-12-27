@@ -1,3 +1,4 @@
+import { DOCS } from '@/components/docs-link'
 import { Failure } from '@/components/status'
 import { useScan, useSettings } from '@/lib/api'
 import { dateTime } from '@/lib/format'
@@ -11,7 +12,8 @@ export function SettingsPage() {
         <h1 className="text-xl font-semibold">Settings</h1>
         <p className="max-w-prose text-sm text-muted-foreground">
           These are the values in effect. To change one, edit <code>.env</code> next to the compose
-          file and start the stack again.
+          file and start the stack again.{' '}
+          <a href={`${DOCS}settings/`} target="_blank" rel="noreferrer" className="underline">What each setting does</a>
         </p>
         {error && <Failure error={error} />}
         <dl className="divide-y rounded-xl border text-sm">
@@ -27,7 +29,7 @@ export function SettingsPage() {
       </section>
       <section className="grid gap-3">
         <h2 className="font-medium">Workers</h2>
-        {workers.length === 0 && <p className="text-sm text-muted-foreground">No worker is running. Check the worker container.</p>}
+        {workers.length === 0 && <p className="text-sm text-muted-foreground">No worker is running. <a href={`${DOCS}troubleshooting/#it-says-that-no-worker-is-running`} target="_blank" rel="noreferrer" className="underline">What to do</a></p>}
         <ul className="divide-y rounded-xl border text-sm empty:hidden">
           {workers.map((w) => (
             <li key={w.hostname + w.started_at} className="flex flex-wrap justify-between gap-2 px-4 py-2.5">
