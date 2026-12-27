@@ -35,7 +35,7 @@ If a setting has no effect, your `docker-compose.yml` may be older than the sett
 | `PREFER_ORIGINAL_AUDIO` | `false` | Set `true` if you [don't watch dubs](results.md#if-you-prefer-the-original-audio) |
 | `MEDIA_PATHS` | `/media` | The folders to scan, as Babelcue sees them, separated by commas |
 | `VIDEO_EXTENSIONS` | `mkv,mp4,m4v,mov,avi,` `webm,ts,m2ts,wmv,mpg,mpeg` | The kinds of files to look at |
-| `IGNORE_PATTERNS` | `*-trailer.*` | Files and folders to skip, by name. `*` stands for anything. Your list replaces the default |
+| `IGNORE_PATTERNS` | `*-trailer.*` | Files and folders to skip, by name. `*` stands for anything. Your list replaces the default. Press **Rescan** after a change |
 
 ## Scans
 

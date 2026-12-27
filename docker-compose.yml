@@ -1,4 +1,4 @@
-# Works with Docker as is. With rootless Podman, add compose.podman.yml (see README).
+# Works with Docker as is. With rootless Podman, add compose.podman.yml: see docs.babelcue.com/install.
 name: babelcue
 
 x-app: &app
