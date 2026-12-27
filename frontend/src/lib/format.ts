@@ -1,4 +1,4 @@
-import type { Override, Status } from './api'
+import type { Override, QueuedFile, Status } from './api'
 
 // No amber or orange here: amber is a brand color, not a signal.
 export const STATUS_INFO: Record<Status, { label: string; dot: string; help: string }> = {
@@ -101,6 +101,11 @@ export const episodeCode = (season: number | null, episode: number | null) =>
     : `S${String(season ?? 0).padStart(2, '0')}E${String(episode).padStart(2, '0')}`
 
 export const fileName = (path: string) => path.slice(path.lastIndexOf('/') + 1)
+
+export const queuedName = (f: QueuedFile) =>
+  f.name === null
+    ? fileName(f.path)
+    : [f.name, f.year && `(${f.year})`, episodeCode(f.season, f.episode)].filter(Boolean).join(' ')
 
 export function describeOverride(o: Override): string {
   const scope = o.title_id ? 'Whole title: ' : ''

@@ -30,6 +30,7 @@ REQUESTS = {
     "search word": ("/api/titles", {"q": "number 1234"}),
     "search two letters": ("/api/titles", {"q": "mo"}),
     "search nothing": ("/api/titles", {"q": "zzzzqq"}),
+    "queue": ("/api/queue", {}),
     "facets": ("/api/facets", {}),
     "facets filtered": ("/api/facets", {"view": "all", "language": "en", "q": "movie"}),
     "episodes": ("/api/titles/41000/files", {"view": "all"}),

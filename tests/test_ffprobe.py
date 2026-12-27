@@ -7,6 +7,7 @@ import pytest
 from app.config import Settings
 from app.probe import pressure
 from app.probe.ffprobe import ProbeError, count_packets
+from app.probe.meter import Meter
 
 
 @pytest.fixture
@@ -37,6 +38,29 @@ def test_looks_before_reading(fake, video, monkeypatch):
     monkeypatch.setattr(pressure, "give_way", lambda on_busy: looks.append(1))
     count_packets(fake("cat >/dev/null; echo {}"), video)
     assert looks == [1]
+
+
+def test_progress_is_reported(fake, video, monkeypatch):
+    monkeypatch.setattr(pressure, "give_way", lambda on_busy: 0.5)
+    monkeypatch.setattr(pressure, "WORK_SECONDS", 0)
+    reports = []
+    count_packets(fake("cat >/dev/null; echo {}"), video, on_progress=reports.append)
+    assert reports[0] == {"done": 0, "size": 4_000_000, "per_second": None, "reading": None,
+                          "others": None}
+    assert reports[-1]["done"] == 4_000_000
+    assert reports[-1]["per_second"] > 0
+
+
+def test_speed_is_an_average_with_the_rests():
+    meter = Meter(size=10_000)
+    for _ in range(5):
+        meter.add(read=100, working=1, resting=0, others=None)
+    assert meter.report() == {
+        "done": 500, "size": 10_000, "per_second": 100, "reading": 1, "others": None}
+    for _ in range(10):  # the disks get busy; the first turns are forgotten
+        meter.add(read=100, working=1, resting=4, others=0.75)
+    assert meter.report() == {
+        "done": 1500, "size": 10_000, "per_second": 20, "reading": 0.2, "others": 0.75}
 
 
 def test_large_files_get_more_time():

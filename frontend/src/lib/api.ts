@@ -102,6 +102,26 @@ export interface FileDetail {
   }[]
 }
 
+/** What a job still has to do with its file. */
+export type Step = 'tracks' | 'index' | 'whole'
+
+export interface QueuedFile {
+  id: number; file_id: number; step: Step; path: string; size: number
+  name: string | null; year: number | null; season: number | null; episode: number | null
+  attempts: number; error: string | null; started_at: string | null; retry_at: string | null
+  progress: {
+    done: number; size: number; per_second: number | null; reading: number | null
+    others: number | null
+  } | null
+}
+
+export interface Queue {
+  steps: Partial<Record<Step, { files: number; bytes: number }>>
+  running: QueuedFile[]
+  waiting: QueuedFile[]
+  total: number
+}
+
 export interface ScanStatus {
   last: {
     id: number; state: 'running' | 'done' | 'failed' | 'interrupted'; current_root: string | null
@@ -113,6 +133,7 @@ export interface ScanStatus {
   open_jobs: Record<string, number>
   paused: boolean
   giving_way: boolean
+  reading: QueuedFile | null
   counted: number
   seconds_left: number | null
   workers: { hostname: string; started_at: string; seen_at: string; alive: boolean }[]
@@ -175,6 +196,8 @@ function useGet<T>(path: string) {
 export const useOverview = () => useGet<Overview>('/api/overview')
 export const useTitles = (query: string) => useGet<TitlePage>(`/api/titles?${query}`)
 export const useFacets = (query: string) => useGet<Facets>(`/api/facets?${query}`)
+export const useQueue = (page: number, size: number) =>
+  useGet<Queue>(`/api/queue?page=${page}&page_size=${size}`)
 export const useSettings = () => useGet<Record<string, unknown>>('/api/settings')
 
 export function useTitleFiles(id: number, query: string) {

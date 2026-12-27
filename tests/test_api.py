@@ -258,22 +258,45 @@ def test_time_left(client, s, data):
     assert left() is None  # too few to tell
 
 
-def test_time_left_ignores_files_counted_from_their_index(client, s, data):
-    s.execute(text("INSERT INTO worker_heartbeat (worker_id, hostname) VALUES ('w', 'h')"))
-    # 6 whole files at 5 minutes each, and 100 quick ones.
+def add_whole_files(s):
+    """File 1 is being read, 2 waits for that, 3 for a look at its index, 4 for its tracks."""
+    s.execute(text("UPDATE media_file SET size = 1000 * id"))
     s.execute(text("""
-        INSERT INTO job (type, state, priority, finished_at)
-        SELECT 'COUNT_PACKETS', 'done', 95, now() - make_interval(mins => 5 * g)
-        FROM generate_series(1, 6) g
-        UNION ALL SELECT 'COUNT_PACKETS', 'done', 90, now() - interval '1 minute'
-        FROM generate_series(1, 100)"""))
-    s.execute(text("INSERT INTO job (type, file_id, priority) VALUES "
-                   "('COUNT_PACKETS', 1, 95), ('COUNT_PACKETS', 2, 90)"))
+        INSERT INTO job (type, state, file_id, priority, progress) VALUES
+        ('COUNT_PACKETS', 'running', 1, 95,
+         '{"done": 400, "size": 1000, "per_second": 10, "reading": 0.2, "others": 0.75}'),
+        ('COUNT_PACKETS', 'queued', 2, 95, NULL), ('COUNT_PACKETS', 'queued', 3, 90, NULL),
+        ('PROBE', 'queued', 4, 50, NULL), ('SCAN', 'queued', NULL, 50, NULL)"""))
+    s.execute(text("INSERT INTO worker_heartbeat (worker_id, hostname) VALUES ('w', 'h')"))
     s.commit()
-    assert client.get("/api/scan").json()["seconds_left"] is None  # may be quick or not
-    s.execute(text("DELETE FROM job WHERE file_id = 2"))
+
+
+def test_time_left_for_whole_files(client, s, data):
+    add_whole_files(s)
+    s.execute(text("DELETE FROM job WHERE type IN ('SCAN', 'PROBE')"))
     s.commit()
-    assert client.get("/api/scan").json()["seconds_left"] == 300
+    reply = client.get("/api/scan").json()
+    assert reply["seconds_left"] is None  # the third may turn out to be quick or not
+    assert (reply["reading"]["file_id"], reply["reading"]["progress"]["done"]) == (1, 400)
+    s.execute(text("DELETE FROM job WHERE file_id = 3"))
+    s.commit()
+    assert client.get("/api/scan").json()["seconds_left"] == (600 + 2000) / 10
+
+
+def test_queue(client, s, data):
+    assert client.get("/api/queue").json() == {
+        "steps": {}, "running": [], "waiting": [], "total": 0}
+    add_whole_files(s)
+    reply = client.get("/api/queue").json()
+    assert reply["steps"] == {
+        "tracks": {"files": 1, "bytes": 4000}, "index": {"files": 1, "bytes": 3000},
+        "whole": {"files": 2, "bytes": 2600}}
+    assert [(f["file_id"], f["step"]) for f in reply["running"]] == [(1, "whole")]
+    assert [(f["file_id"], f["step"]) for f in reply["waiting"]] == [
+        (4, "tracks"), (3, "index"), (2, "whole")]
+    assert reply["total"] == 3
+    second = client.get("/api/queue", params={"page": 2, "page_size": 2}).json()
+    assert [f["file_id"] for f in second["waiting"]] == [2]
 
 
 def test_only_running_workers_are_listed(client, s):

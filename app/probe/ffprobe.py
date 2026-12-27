@@ -11,6 +11,7 @@ from collections.abc import Callable
 
 from app.config import Settings
 from app.probe import pressure
+from app.probe.meter import Meter
 
 TRANSIENT_ERRNOS = {
     errno.ESTALE, errno.EIO, errno.ETIMEDOUT, errno.ENOTCONN, errno.EHOSTDOWN,
@@ -75,11 +76,12 @@ def probe(settings: Settings, path: str) -> dict:
 def count_packets(
     settings: Settings, path: str, checkpoint: Callable[[], None] = lambda: None,
     on_busy: Callable[[], None] = lambda: None,
+    on_progress: Callable[[dict], None] = lambda report: None,
 ) -> dict:
     """Reads the whole file: only for ambiguous files, at the lowest priority. The file is
     read here and piped to ffprobe, so that reading can pause for other programs.
     checkpoint is called about every second and may raise to give up;
-    on_busy while others wait for a disk."""
+    on_busy while others wait for a disk; on_progress as often as checkpoint, see Meter."""
     args = [
         "-count_packets", "-select_streams", "s",
         "-show_entries", "stream=index,nb_read_packets",
@@ -88,7 +90,8 @@ def count_packets(
         open(path, "rb", buffering=0) as source,
         tempfile.TemporaryFile() as out, tempfile.TemporaryFile() as err,
     ):
-        timeout = settings.count_packets_timeout(os.fstat(source.fileno()).st_size)
+        size = os.fstat(source.fileno()).st_size
+        timeout = settings.count_packets_timeout(size)
         command = _command(settings, args, "pipe:0")
         try:
             # Files for the output: a full pipe would block ffprobe while it is being fed.
@@ -99,7 +102,7 @@ def count_packets(
         timer = threading.Timer(timeout, lambda: (expired.set(), process.kill()))
         timer.start()
         try:
-            _feed(source, process.stdin, checkpoint, on_busy)
+            _feed(source, process.stdin, Meter(size), checkpoint, on_busy, on_progress)
             process.wait()
         finally:
             timer.cancel()
@@ -115,17 +118,23 @@ def count_packets(
 
 
 def _feed(
-    source, target, checkpoint: Callable[[], None], on_busy: Callable[[], None],
+    source, target, meter: Meter, checkpoint: Callable[[], None],
+    on_busy: Callable[[], None], on_progress: Callable[[dict], None],
 ) -> None:
     """Copy the file, giving way whenever other programs wait for a disk."""
-    done, slice_end = 0, 0.0  # so it looks before the first read too
+    done, slice_start = 0, None  # None: it looks before the first read too
     try:
         with target:
             while True:
-                if time.monotonic() >= slice_end:
-                    pressure.give_way(on_busy)
+                now = time.monotonic()
+                if slice_start is None or now >= slice_start + pressure.WORK_SECONDS:
+                    others = pressure.give_way(on_busy)
+                    if slice_start is not None:
+                        meter.add(
+                            done - meter.done, now - slice_start, time.monotonic() - now, others)
                     checkpoint()
-                    slice_end = time.monotonic() + pressure.WORK_SECONDS
+                    on_progress(meter.report())
+                    slice_start = time.monotonic()
                 if not (chunk := source.read(CHUNK)):
                     break
                 target.write(chunk)

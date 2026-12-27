@@ -1,22 +1,10 @@
 import { Gauge, Pause, Play, RefreshCw, TriangleAlert } from 'lucide-react'
+import { Link } from 'react-router'
+import { Bar } from '@/components/bar'
+import { Reading } from '@/components/reading'
 import { Button } from '@/components/ui/button'
 import { isBusy, useOverview, usePauseScans, useScan, useStartScan } from '@/lib/api'
 import { dateTime, number, timeLeft } from '@/lib/format'
-
-function Bar({ value, label }: { value: number | null; label: string }) {
-  return (
-    <div
-      role="progressbar" aria-label={label} aria-valuemin={0} aria-valuemax={100}
-      aria-valuenow={value === null ? undefined : Math.round(value)}
-      className="h-1.5 overflow-hidden rounded-full bg-muted"
-    >
-      <div
-        className={value === null ? 'h-full w-1/4 animate-pulse bg-foreground' : 'h-full bg-foreground transition-[width]'}
-        style={value === null ? undefined : { width: `${value}%` }}
-      />
-    </div>
-  )
-}
 
 export function ScanPanel() {
   const scan = useScan().data
@@ -70,9 +58,9 @@ export function ScanPanel() {
           {checking && !paused && (
             <p className="mt-1 max-w-prose text-sm text-muted-foreground">
               The scan is still running. Most files say how many lines each subtitle track has. These have
-              several tracks in one language and do not, so Babelcue reads them completely to count. A track
-              with far fewer lines than the others is probably the forced one. You can already use the results
-              so far.
+              several tracks in one language and do not, so Babelcue counts them: from the index inside the
+              file if it can, or else by reading it completely. A track with far fewer lines than the others is
+              probably the forced one. You can already use the results so far.
             </p>
           )}
         </div>
@@ -95,6 +83,7 @@ export function ScanPanel() {
       </div>
       {walking && !probing && !paused ? <Bar value={null} label="Scan running" /> : probing > 0 && <Bar value={done} label="Files read" />}
       {checking && <Bar value={(scan.counted / (scan.counted + counting)) * 100} label="Files counted" />}
+      {scan.reading && <Reading file={scan.reading} />}
       {scan.giving_way && (
         <p role="status" className="text-sm">
           <Gauge aria-hidden className="mr-1.5 inline size-4 align-text-bottom" />
@@ -102,6 +91,9 @@ export function ScanPanel() {
           reads in short bursts and leaves most of the time to them. It speeds up by itself when the disks are
           quieter.
         </p>
+      )}
+      {probing + counting > 0 && (
+        <p className="text-sm"><Link to="/queue" className="underline underline-offset-4">See the queue</Link></p>
       )}
       {!alive && (
         <p role="alert" className="text-sm text-destructive">

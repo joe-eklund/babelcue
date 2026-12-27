@@ -229,6 +229,7 @@ class Job(Base):
     created_at: Mapped[datetime] = mapped_column(server_default=func.now())
     started_at: Mapped[datetime | None]
     finished_at: Mapped[datetime | None]
+    progress: Mapped[dict | None] = mapped_column(JSONB)  # while running: see probe/meter.py
     __table_args__ = (
         Index(
             "uq_job_open", "type", "file_id", unique=True,

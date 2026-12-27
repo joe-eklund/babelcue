@@ -34,21 +34,23 @@ def _someone_waits() -> bool | None:
         return None
 
 
-def give_way(on_busy: Callable[[], None] = lambda: None) -> None:
+def give_way(on_busy: Callable[[], None] = lambda: None) -> float | None:
     """Rest until the disks were quiet for long enough. The more others use them, the more
-    quiet it takes, and the longer it takes to add up. on_busy is called during long rests."""
+    quiet it takes, and the longer it takes to add up. on_busy is called during long rests.
+    Returns the share of the rest in which others waited, if Linux tells."""
     start, looks, busy = time.monotonic(), 0, 0
     while True:
         waits = _someone_waits()
         if waits is None:
-            return time.sleep(BLIND_REST)
+            time.sleep(BLIND_REST)
+            return None
         time.sleep(STEP_SECONDS)
         looks += 1
         busy += waits
         share, rested = busy / looks, time.monotonic() - start
         if rested * (1 - share) >= LOOK_SECONDS + (WORK_SECONDS - LOOK_SECONDS) * share:
-            return None
+            return share
         if rested >= NOTICE_SECONDS:
             on_busy()
         if rested >= LONGEST_REST:
-            return None
+            return share

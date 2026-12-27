@@ -576,6 +576,30 @@ def test_pause_while_counting(s, library, make_worker, monkeypatch, no_index):
     assert s.scalar(select(func.count()).where(SubtitleTrack.stats_source == "packet_count")) == 2
 
 
+def test_progress_is_kept_only_while_running(
+    s, client, library, make_worker, monkeypatch, no_index,
+):
+    path = library.video("A (2001).mkv", statistics=False, subs=[Sub(events=70), Sub(events=4)])
+    worker = make_worker()
+    scan(worker)
+    drain(worker)
+    assert worker.run_one([COUNT_PACKETS])  # looks for an index
+    seen = []
+
+    def stop_after_the_first_look():
+        seen.append(client.get("/api/queue").json()["running"])
+        return len(seen) > 1
+
+    monkeypatch.setattr(ffprobe, "CHUNK", 1000)
+    monkeypatch.setattr(pressure, "WORK_SECONDS", 0)
+    worker.handlers.should_stop = stop_after_the_first_look
+    assert worker.run_one([COUNT_PACKETS])
+    assert seen[0][0]["progress"] is None
+    assert seen[1][0]["progress"]["size"] == path.stat().st_size
+    assert open_jobs(s) == [("COUNT_PACKETS", "queued", 0, None)]
+    assert s.scalar(select(Job.progress).where(Job.state == "queued")) is None
+
+
 def test_giving_way_is_shown(s, client, library, make_worker, monkeypatch, no_index):
     library.video("A (2001).mkv", subs=[Sub(events=70), Sub(events=4)], statistics=False)
     worker = make_worker()
