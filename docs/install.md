@@ -93,4 +93,4 @@ systemctl --user enable podman-restart.service
 | `latest` | The newest release |
 | `2026.12.0` | One release, which never changes |
 
-To use another one, set `BABELCUE_IMAGE` in `.env`, such as `docker.io/joeeklund/babelcue:latest`.
+The images are on [Docker Hub](https://hub.docker.com/r/joeeklund/babelcue). To use another tag, set `BABELCUE_IMAGE` in `.env`, such as `docker.io/joeeklund/babelcue:latest`.

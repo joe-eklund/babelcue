@@ -8,6 +8,9 @@ Babelcue goes through your folders and compares the size and date of every file 
 and changed files go on to the next step. If a library is empty or can't be read, nothing in it is marked as
 gone, because that is what an unmounted disk looks like.
 
+Trailers named like `Movie (2010)-trailer.mkv` are skipped, and [you can skip more](settings.md#your-library).
+Links to other folders (symbolic links) are not followed.
+
 ## 2. Read the tracks
 
 For each new or changed file, Babelcue reads which audio and subtitle tracks it has. It also looks at
@@ -48,4 +51,5 @@ stutter.
 - **Pause** stops all reading until you press **Continue**, even after a restart. A file that was being read
   completely starts over.
 - **Rescan** looks for changes now. Babelcue also does this by itself every 6 hours; the overview shows when.
+  The time counts from the end of the last scan, once every file it found is read.
   `SCAN_INTERVAL_MINUTES` [changes that](settings.md#scans).

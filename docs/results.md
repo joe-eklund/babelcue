@@ -10,7 +10,8 @@ This depends on the languages you understand, which you set with
 | Audio in one of your languages, even if it is not the default | A forced subtitle in that language, for the foreign parts |
 | No audio in your languages | A full subtitle in one of them, marked as forced or not |
 
-Subtitles in other languages are never reported as missing.
+With several languages, the first one in your list that the video has audio in counts, unless its default
+audio is already one of them. Subtitles in other languages are never reported as missing.
 
 ### If you prefer the original audio
 
@@ -82,3 +83,8 @@ Show/Season 01/Show S01E02.mkv
 ```
 
 Anything else is listed as Unsorted, by folder.
+
+## Filters
+
+With several filters on, the numbers beside the filter options can count a series whose matching properties
+belong to different episodes. The list itself is exact.
