@@ -14,7 +14,7 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
 from app import db
-from app.api import query
+from app.api import changes, query
 from app.api.query import SORTS, Filters
 from app.classify.languages import normalize
 from app.classify.store import classify_file, refresh_files
@@ -118,6 +118,7 @@ def file_detail(file_id: int, s: Db):
         "title": _columns(s.get(Title, media.title_id)),
         "classification": _columns(classification) if classification else None,
         **{name: [_columns(r) for r in s.scalars(q)] for name, q in tracks.items()},
+        "changes": changes.of_file(s, file_id),
     }
 
 
@@ -295,6 +296,16 @@ def queue(
             WHERE state = 'queued' AND type IN ('PROBE', 'COUNT_PACKETS')
         """)),
     }
+
+
+@router.get("/changes")
+def list_changes(
+    s: Db,
+    attention: bool = False,
+    page: Annotated[int, Query(ge=1, le=100_000)] = 1,
+    page_size: Annotated[int, Query(ge=1, le=200)] = 50,
+):
+    return changes.list_changes(s, attention, page, page_size)
 
 
 def _counted(s: Session) -> int:

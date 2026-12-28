@@ -262,6 +262,35 @@ class ScanRun(Base):
     finished_at: Mapped[datetime | None]
 
 
+class ScanChange(Base):
+    """What a scan found out about one file. Kept for a while: see Scanner._tidy_changes."""
+
+    __tablename__ = "scan_change"
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    run_id: Mapped[int] = mapped_column(ForeignKey("scan_run.id", ondelete="CASCADE"))
+    # new, changed, gone, returned, replaced, or library: a folder's first scan, as one row
+    kind: Mapped[str]
+    file_id: Mapped[int | None] = mapped_column(ForeignKey("media_file.id", ondelete="CASCADE"))
+    old_file_id: Mapped[int | None] = mapped_column(  # replaced: the one that is gone
+        ForeignKey("media_file.id", ondelete="CASCADE")
+    )
+    status_before: Mapped[str | None]
+    old_size: Mapped[int | None] = mapped_column(BigInteger)
+    size: Mapped[int | None] = mapped_column(BigInteger)
+    video_changed: Mapped[bool] = mapped_column(Boolean, server_default=text("false"))
+    subtitles: Mapped[str | None]  # files next to the video: added, removed, changed
+    root: Mapped[str | None]  # library only
+    files: Mapped[int | None]  # library only
+    __table_args__ = (
+        Index("ix_scan_change_run", "run_id", "id"),
+        Index("ix_scan_change_file", "file_id", "id"),
+        Index(
+            "ix_scan_change_old_file", "old_file_id",
+            postgresql_where=text("old_file_id IS NOT NULL"),
+        ),
+    )
+
+
 class ScanPause(Base):
     """At most one row; none means that scans were never paused."""
 

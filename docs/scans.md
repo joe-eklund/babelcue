@@ -65,6 +65,17 @@ and changed files go on to the next step.
 Trailers named like `Movie (2010)-trailer.mkv` are skipped, and [you can skip more](settings.md#your-library).
 Links to other folders (symbolic links) are not followed.
 
+### See what changed
+
+**Changes** lists what each scan found, newest first. On a phone, open it from the scan box on the overview.
+
+- **What happened:** the file is new, changed, replaced, gone or back again. For a changed file, it also says
+  whether the video or a subtitle file next to it is different.
+- **Status:** before and after the change. **Needs attention** shows only the files that need something now.
+
+If a movie or episode gets a file with another name, as with many upgrades, it is listed once as replaced.
+The first scan of a library is one line with the number of files. Changes are kept for 90 days.
+
 ## 2. Read the tracks
 
 For each new or changed file, Babelcue reads which audio and subtitle tracks it has. It also looks at

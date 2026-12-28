@@ -96,6 +96,7 @@ export interface FileDetail {
     byte_count: number | null; stats_source: string
   }[]
   overrides: Override[]
+  changes: Change[]
   history: {
     id: number; type: string; state: string; queued_reason: string | null; error: string | null
     created_at: string; finished_at: string | null
@@ -120,6 +121,25 @@ export interface Queue {
   running: QueuedFile[]
   waiting: QueuedFile[]
   total: number
+}
+
+/** What a scan found out about one file, or about a library that it saw for the first time. */
+export interface Change {
+  id: number; run_id: number; found_at: string
+  kind: 'new' | 'changed' | 'gone' | 'returned' | 'replaced' | 'library'
+  file_id: number | null; path: string | null; name: string | null; year: number | null
+  season: number | null; episode: number | null
+  old_file_id: number | null; old_path: string | null
+  old_size: number | null; size: number | null; video_changed: boolean
+  subtitles: 'added' | 'removed' | 'changed' | null
+  before: Status | null; after: Status | null; checking: boolean
+  root: string | null; files: number | null
+}
+
+export interface Changes {
+  total: number
+  items: Change[]
+  runs: Record<number, Partial<Record<Change['kind'], number>>>
 }
 
 export interface ScanStatus {
@@ -198,6 +218,8 @@ export const useTitles = (query: string) => useGet<TitlePage>(`/api/titles?${que
 export const useFacets = (query: string) => useGet<Facets>(`/api/facets?${query}`)
 export const useQueue = (page: number, size: number) =>
   useGet<Queue>(`/api/queue?page=${page}&page_size=${size}`)
+export const useChanges = (attention: boolean, page: number, size: number) =>
+  useGet<Changes>(`/api/changes?attention=${attention}&page=${page}&page_size=${size}`)
 export const useSettings = () => useGet<Record<string, unknown>>('/api/settings')
 
 export function useTitleFiles(id: number, query: string) {

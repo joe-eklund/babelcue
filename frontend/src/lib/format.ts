@@ -1,4 +1,4 @@
-import type { Override, QueuedFile, Status } from './api'
+import type { Change, Override, QueuedFile, Status } from './api'
 
 // No amber or orange here: amber is a brand color, not a signal.
 export const STATUS_INFO: Record<Status, { label: string; dot: string; help: string }> = {
@@ -102,10 +102,38 @@ export const episodeCode = (season: number | null, episode: number | null) =>
 
 export const fileName = (path: string) => path.slice(path.lastIndexOf('/') + 1)
 
-export const queuedName = (f: QueuedFile) =>
+export const queuedName = (f: Pick<QueuedFile, 'name' | 'path' | 'year' | 'season' | 'episode'>) =>
   f.name === null
     ? fileName(f.path)
     : [f.name, f.year && `(${f.year})`, episodeCode(f.season, f.episode)].filter(Boolean).join(' ')
+
+function sizes(c: Change): string {
+  if (c.old_size === null || c.size === null) return ''
+  const [old, now] = [bytes(c.old_size), bytes(c.size)]
+  return old === now ? '' : `, ${old} → ${now}`
+}
+
+/** What happened to the file, in a few words. */
+export function describeChange(c: Change): string {
+  const details = [
+    c.video_changed && `video file changed${sizes(c)}`,
+    c.subtitles && `subtitle file ${c.subtitles}`,
+  ].filter(Boolean).join(', ')
+  switch (c.kind) {
+    case 'new':
+      return 'New'
+    case 'gone':
+      return 'Gone'
+    case 'replaced':
+      return c.old_size === c.size ? 'Renamed or moved' : `Replaced${sizes(c)}`
+    case 'returned':
+      return details ? `Back again, ${details}` : 'Back again'
+    case 'library':
+      return 'First scan'
+    case 'changed':
+      return details.charAt(0).toUpperCase() + details.slice(1)
+  }
+}
 
 export function describeOverride(o: Override): string {
   const scope = o.title_id ? 'Whole title: ' : ''

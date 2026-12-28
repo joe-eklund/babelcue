@@ -1,4 +1,5 @@
 import { Link, useParams } from 'react-router'
+import { ChangeStatus } from '@/components/change-status'
 import { Decide } from '@/components/decide'
 import { Failure, StatusLabel } from '@/components/status'
 import { Badge } from '@/components/ui/badge'
@@ -6,7 +7,7 @@ import { Button } from '@/components/ui/button'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { useFile, useProbe, useRemoveOverride } from '@/lib/api'
 import {
-  bytes, dateTime, describeOverride, duration, episodeCode, fileName, formatName, languageName,
+  bytes, dateTime, describeChange, describeOverride, duration, episodeCode, fileName, formatName, languageName,
   number, STATUS_INFO,
 } from '@/lib/format'
 
@@ -150,6 +151,32 @@ export function FilePage() {
           </Tracks>
         )}
       </Section>
+
+      {data.changes.length > 0 && (
+        <Section title="Changes found by scans">
+          <ul className="divide-y rounded-xl border">
+            {data.changes.map((c) => {
+              const wasReplaced = c.old_file_id === file.id
+              const other = wasReplaced ? { id: c.file_id, path: c.path } : { id: c.old_file_id, path: c.old_path }
+              return (
+                <li key={c.id} className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 p-4 text-sm">
+                  <span className="min-w-0">
+                    {describeChange(c)}
+                    {other.path && (
+                      <span className="block break-all text-muted-foreground">
+                        {wasReplaced ? 'Now: ' : 'Before: '}
+                        <Link to={`/files/${other.id}`} className="underline underline-offset-4">{fileName(other.path)}</Link>
+                      </span>
+                    )}
+                    <span className="block text-muted-foreground">{dateTime(c.found_at)}</span>
+                  </span>
+                  <ChangeStatus change={c} />
+                </li>
+              )
+            })}
+          </ul>
+        </Section>
+      )}
 
       <Section title="History">
         <ul className="grid gap-1 text-sm">
