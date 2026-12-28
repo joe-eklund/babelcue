@@ -2,8 +2,8 @@
 icon: lucide/radar
 ---
 
-<!-- Our own copy, so that the theme does not load it from another site. -->
-<script src="/assets/mermaid-12.4.1.min.js"></script>
+<!-- For the diagram. Our own copy, so that the theme does not load it from another site. -->
+<script src="/assets/diagrams.js"></script>
 
 # How scans work
 
