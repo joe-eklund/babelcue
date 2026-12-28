@@ -5,7 +5,7 @@ import { Failure, StatusLabel } from '@/components/status'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
-import { useFile, useProbe, useRemoveOverride } from '@/lib/api'
+import { type Change, type FileDetail, useFile, useProbe, useRemoveOverride } from '@/lib/api'
 import {
   bytes, dateTime, describeChange, describeOverride, duration, episodeCode, fileName, formatName, languageName,
   number, STATUS_INFO,
@@ -33,6 +33,57 @@ function Tracks({ head, children }: { head: string[]; children: React.ReactNode 
         <TableBody>{children}</TableBody>
       </Table>
     </div>
+  )
+}
+
+/** What scans found and what was read because of it, as one list with the newest first. */
+function History({ changes, jobs, fileId }: { changes: Change[]; jobs: FileDetail['history']; fileId: number }) {
+  const entries = [
+    ...jobs.map((job) => ({ at: job.finished_at ?? job.created_at, job, change: null })),
+    ...changes.map((change) => ({ at: change.found_at, job: null, change })),
+  ].sort((a, b) => Date.parse(b.at) - Date.parse(a.at))
+  return (
+    <ul className="divide-y rounded-xl border">
+      {entries.map(({ at, job, change }) => (
+        <li
+          key={job ? `job-${job.id}` : `change-${change.id}`}
+          className="grid gap-x-4 gap-y-1 px-4 py-3 text-sm sm:grid-cols-[12rem_1fr_auto]"
+        >
+          <span className="text-muted-foreground tabular-nums">{dateTime(at)}</span>
+          {job ? <Job job={job} /> : <Found change={change} fileId={fileId} />}
+        </li>
+      ))}
+    </ul>
+  )
+}
+
+function Job({ job }: { job: FileDetail['history'][number] }) {
+  // The change that is listed below it says the same.
+  const reason = job.queued_reason === 'new or changed file' ? null : job.queued_reason
+  return (
+    <span className="min-w-0 break-words text-muted-foreground">
+      {JOBS[job.type] ?? job.type}: {STATES[job.state] ?? job.state}{reason && ` (${reason})`}
+      {job.error && <span className="text-destructive"> {job.error}</span>}
+    </span>
+  )
+}
+
+function Found({ change: c, fileId }: { change: Change; fileId: number }) {
+  const wasReplaced = c.old_file_id === fileId
+  const other = wasReplaced ? { id: c.file_id, path: c.path } : { id: c.old_file_id, path: c.old_path }
+  return (
+    <>
+      <span className="min-w-0">
+        <span className="font-medium">{describeChange(c)}</span>
+        {other.path && (
+          <span className="block break-all text-muted-foreground">
+            {wasReplaced ? 'Now: ' : 'Before: '}
+            <Link to={`/files/${other.id}`} className="underline underline-offset-4">{fileName(other.path)}</Link>
+          </span>
+        )}
+      </span>
+      <ChangeStatus change={c} />
+    </>
   )
 }
 
@@ -152,44 +203,9 @@ export function FilePage() {
         )}
       </Section>
 
-      {data.changes.length > 0 && (
-        <Section title="History">
-          <ul className="divide-y rounded-xl border">
-            {data.changes.map((c) => {
-              const wasReplaced = c.old_file_id === file.id
-              const other = wasReplaced ? { id: c.file_id, path: c.path } : { id: c.old_file_id, path: c.old_path }
-              return (
-                <li key={c.id} className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 p-4 text-sm">
-                  <span className="min-w-0">
-                    {describeChange(c)}
-                    {other.path && (
-                      <span className="block break-all text-muted-foreground">
-                        {wasReplaced ? 'Now: ' : 'Before: '}
-                        <Link to={`/files/${other.id}`} className="underline underline-offset-4">{fileName(other.path)}</Link>
-                      </span>
-                    )}
-                    <span className="block text-muted-foreground">{dateTime(c.found_at)}</span>
-                  </span>
-                  <ChangeStatus change={c} />
-                </li>
-              )
-            })}
-          </ul>
-        </Section>
+      {data.changes.length + data.history.length > 0 && (
+        <Section title="History"><History changes={data.changes} jobs={data.history} fileId={file.id} /></Section>
       )}
-
-      <Section title="Checks">
-        <ul className="grid gap-1 text-sm">
-          {data.history.map((j) => (
-            <li key={j.id} className="break-words">
-              <span className="text-muted-foreground">{dateTime(j.finished_at ?? j.created_at)}</span>{' '}
-              {JOBS[j.type] ?? j.type}: {STATES[j.state] ?? j.state}
-              {j.queued_reason && <span className="text-muted-foreground"> ({j.queued_reason})</span>}
-              {j.error && <span className="text-destructive"> {j.error}</span>}
-            </li>
-          ))}
-        </ul>
-      </Section>
 
       {title.kind === 'series' && (
         <Link to={`/titles?view=all&q=${encodeURIComponent(title.name)}`} className="text-sm underline underline-offset-4">

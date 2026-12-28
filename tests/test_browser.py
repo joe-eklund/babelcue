@@ -189,6 +189,8 @@ def test_changes(page, library, make_worker):
     page.get_by_role("link", name="Beta (2002)").click()
     changes = page.locator("section", has=page.get_by_role(
         "heading", name="History"))
+    # The change and the read that followed it, newest first.
+    expect(changes.locator("li")).to_contain_text(["Read tracks: done", "Replaced"])
     expect(changes).to_contain_text("Before: Beta (2002) 720p.mkv")
     if shots:
         page.screenshot(path=f"{shots}/c-file.png", full_page=True)
