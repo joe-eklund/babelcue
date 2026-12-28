@@ -32,7 +32,7 @@ _ROLLUP_COLUMNS = [
     "title_id", "file_count", "pending_count", "dismissed_count", "attention_count",
     *(f"n_{s.lower()}" for s in STATUSES),
     "worst_rank", "worst_status", "statuses", "all_statuses", "languages", "roots",
-    "containers", "formats", "has_pgs", "added_at",
+    "containers", "formats", "has_pgs", "other_name", "added_at",
 ]
 
 ROLLUP_SELECT = f"""
@@ -55,6 +55,7 @@ ROLLUP_SELECT = f"""
             coalesce(array_agg(DISTINCT container)
                 FILTER (WHERE container IS NOT NULL), '{{}}') AS containers,
             bool_or(has_pgs) AS has_pgs,
+            bool_or(other_name) AS other_name,
             max(added_at) AS added_at
         FROM media_file
         WHERE missing_since IS NULL AND (:everything OR title_id = ANY(:ids))
@@ -170,10 +171,11 @@ def classify_file(s: Session, settings: Settings, file_id: int) -> Result | None
     audio = s.scalars(
         select(AudioTrack).where(AudioTrack.file_id == file_id).order_by(AudioTrack.index)
     )
-    # Embedded tracks first, so a tie between equal candidates prefers them.
+    # The first of several that would do is used: embedded tracks, then the best names.
     subs = s.scalars(
         select(SubtitleTrack).where(SubtitleTrack.file_id == file_id)
-        .order_by(SubtitleTrack.source, SubtitleTrack.index, SubtitleTrack.path)
+        .order_by(SubtitleTrack.source, SubtitleTrack.other_name, SubtitleTrack.index,
+                  SubtitleTrack.path)
     ).all()
     result = classify(
         [Audio(a.index, a.language, a.is_default, a.title) for a in audio],
@@ -188,6 +190,11 @@ def classify_file(s: Session, settings: Settings, file_id: int) -> Result | None
         settings.languages,
         settings.prefer_original_audio,
     )
+    if result.matched is not None and subs[result.matched].other_name:
+        result.reasons.append(
+            f"{_label(subs[result.matched])} has a different name than the video, so check that it "
+            "fits."
+        )
     values = {
         "status": result.status,
         "main_audio_language": result.main_language,
@@ -213,7 +220,8 @@ def set_error(s: Session, file_id: int, message: str, transient: bool) -> None:
         text("""
             UPDATE media_file SET scan_state = 'error', error = :error,
                 error_transient = :transient, last_probed_at = now(),
-                sub_formats = '{}', has_pgs = false
+                sub_formats = '{}', has_pgs = false, other_name = false,
+                unclear_subtitles = '{}'
             WHERE id = :id
         """),
         {"id": file_id, "error": message, "transient": transient},

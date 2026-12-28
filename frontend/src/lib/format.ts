@@ -71,6 +71,12 @@ export function duration(seconds: number): string {
   return h ? `${h} h ${m} min` : m ? `${m} min` : `${Math.round(seconds)} s`
 }
 
+/** A position in a video: 1:58:32. */
+export function clock(seconds: number): string {
+  const [h, m, s] = [Math.floor(seconds / 3600), Math.floor(seconds / 60) % 60, Math.floor(seconds) % 60]
+  return `${h}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`
+}
+
 /** Rough on purpose: the reading speed varies with file size and storage. */
 export function timeLeft(seconds: number): string {
   const minutes = Math.ceil(seconds / 60)

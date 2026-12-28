@@ -89,6 +89,7 @@ class TitleRollup(Base):
     containers: Mapped[list[str]] = mapped_column(ARRAY(Text))
     formats: Mapped[list[str]] = mapped_column(ARRAY(Text))
     has_pgs: Mapped[bool]
+    other_name: Mapped[bool] = mapped_column(Boolean, server_default=text("false"))
     added_at: Mapped[datetime]
 
 
@@ -121,6 +122,12 @@ class MediaFile(Base):
     main_language: Mapped[str | None]
     sub_formats: Mapped[list[str]] = mapped_column(ARRAY(Text), server_default=text("'{}'"))
     has_pgs: Mapped[bool] = mapped_column(Boolean, server_default=text("false"))
+    other_name: Mapped[bool] = mapped_column(  # a subtitle file has, see SubtitleTrack
+        Boolean, server_default=text("false")
+    )
+    unclear_subtitles: Mapped[list[str]] = mapped_column(  # may be for another video
+        ARRAY(Text), server_default=text("'{}'")
+    )
 
     search: Mapped[str] = mapped_column(
         TSVECTOR,
@@ -173,6 +180,9 @@ class SubtitleTrack(Base):
     byte_count: Mapped[int | None] = mapped_column(BigInteger)
     duration: Mapped[float | None] = mapped_column(Float)
     stats_source: Mapped[str]  # tag, index, packet_count, sidecar, none
+    other_name: Mapped[bool] = mapped_column(  # than the video; external only
+        Boolean, server_default=text("false")
+    )
 
 
 class Classification(Base):

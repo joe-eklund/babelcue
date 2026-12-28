@@ -110,6 +110,18 @@ export function FilterBar() {
             </button>
           )
         })}
+        <button
+          type="button" className={chip} aria-pressed={params.has('other_name')}
+          title="A subtitle file does not have the same name as its video. It may be from an older version."
+          onClick={() => update((p) => {
+            if (p.has('other_name')) return p.delete('other_name')
+            p.set('other_name', 'true')
+            p.set('view', 'all') // most of them are OK, which the default view leaves out
+            p.delete('status')
+          })}
+        >
+          Subtitle with a different name
+        </button>
         <span aria-hidden className="mx-1 h-5 border-l" />
         {MENUS.map(({ facet, label, name }) => {
           const chosen = params.getAll(facet)

@@ -5,7 +5,7 @@ import pytest
 
 from app.config import Settings
 from app.probe.parser import parse
-from app.scanner.sidecars import Sidecar, describe, match, signature
+from app.scanner.sidecars import Sidecar, add_statistics, describe, match, signature
 from app.scanner.titles import guess
 
 RECORDED = Path(__file__).parent / "fixtures" / "bluray_pgs.json"
@@ -54,10 +54,79 @@ def test_sidecar_names(name, language, forced, title):
 def test_sidecar_matching_prefers_the_longest_stem():
     videos = ["Film.mkv", "Film.Extended.mkv", "Film 2.mkv"]
     subs = ["Film.en.srt", "Film.Extended.en.srt", "Film 2.srt", "Other.srt"]
-    assert match(videos, subs) == {
+    found = match(videos, subs)
+    assert found.sure == {
         "Film.mkv": ["Film.en.srt"], "Film.Extended.mkv": ["Film.Extended.en.srt"],
         "Film 2.mkv": ["Film 2.srt"],
     }
+    assert found.unclear == {}
+
+
+NEW = "Movie (2010) 1080p.mkv"
+
+
+@pytest.mark.parametrize(("name", "language", "forced", "title", "other_name"), [
+    ("Movie (2010) 1080p_en.srt", "en", False, None, False),
+    ("movie (2010) 1080P-EN.forced.srt", "en", True, None, False),
+    ("Movie (2010) 720p.en.srt", "en", False, None, True),
+    ("Movie (2010) 720p.en-US.forced.srt", "en", True, None, True),
+    ("Movie.2010.720p.srt", None, False, None, True),
+    ("en.srt", "en", False, None, True),
+    ("2_English.srt", "en", False, None, True),
+    ("English (SDH).srt", "en", False, "SDH", True),
+    ("Let It.srt", None, False, None, True),
+])
+def test_the_only_video_gets_every_subtitle(name, language, forced, title, other_name):
+    assert match([NEW], [name], own_folder=True).sure == {NEW: [name]}
+    info = describe(f"/m/{NEW}", f"/m/{name}")
+    assert (info.language, info.is_forced, info.title, info.other_name) == (
+        language, forced, title, other_name)
+
+
+def test_accents_can_be_stored_in_two_ways():
+    assert match(["Am\u00e9lie.mkv", "B.mkv"], ["Ame\u0301lie.en.srt"]).sure == {
+        "Am\u00e9lie.mkv": ["Ame\u0301lie.en.srt"]}
+    info = describe("/m/Am\u00e9lie.mkv", "/m/Ame\u0301lie.en.srt")
+    assert (info.language, info.other_name) == ("en", False)
+
+
+OTHER = "Movie (2010) 4K.mkv"
+E1, E2 = "Show S01E01 1080p.mkv", "Show S01E02 1080p.mkv"
+
+
+@pytest.mark.parametrize(("videos", "name", "own_folder", "sure", "unclear"), [
+    # The top folder of a library can have one video and subtitles of others.
+    ([NEW], "en.srt", False, [], []),
+    ([NEW, "Else (1999).mkv"], "Movie (2010) 720p.en.srt", False, [NEW], []),
+    ([NEW, "Else (1999).mkv"], "en.srt", True, [], []),
+    ([NEW, OTHER], "Movie (2010) 720p.en.srt", True, [], [NEW, OTHER]),
+    ([NEW, OTHER], "en.srt", True, [], [NEW, OTHER]),
+    ([NEW, OTHER], "Movie (2010) 4K.en.srt", True, [OTHER], []),
+    ([E1, E2], "Show S01E02 720p.en.srt", True, [E2], []),
+    ([E1, E2], "S01E02.en.srt", True, [E2], []),
+    ([E1, E2], "Other S01E02.en.srt", True, [], []),
+    ([E1, E2], "en.srt", True, [], []),
+    ([E1], "Show S01E02 720p.en.srt", True, [], []),
+])
+def test_subtitles_with_another_name(videos, name, own_folder, sure, unclear):
+    found = match(videos, [name], own_folder)
+    assert (list(found.sure), list(found.unclear)) == (sure, unclear)
+
+
+@pytest.mark.parametrize(("name", "content"), [
+    ("a.srt", "1\n00:00:01,000 --> 00:00:02,500\nA\n\n2\n01:02:03,000 --> 01:02:05,000\nB\n\n"
+              "3\n99:00:00,000 --> 99:00:01,000\nCredit\n"),
+    ("a.vtt", "WEBVTT\n\n00:01.000 --> 00:02.500\nA\n\n01:02:03.000 --> 01:02:05.000 line:0\nB\n\n"
+              "99:00:00.000 --> 99:00:01.000\nCredit\n"),
+    ("a.ass", "Dialogue: 0,0:00:01.00,0:00:02.50,Default,,0,0,0,,A\n"
+              "Dialogue: 0,1:02:03.00,1:02:05.00,Default,,0,0,0,,B\n"
+              "Dialogue: 0,99:00:00.00,99:00:01.00,Default,,0,0,0,,Credit\n"),
+])
+def test_when_a_sidecar_ends(tmp_path, name, content):
+    (tmp_path / name).write_text(content)
+    info = describe("/m/a.mkv", str(tmp_path / name))
+    add_statistics(info)
+    assert (info.frame_count, info.duration) == (3, 3725)
 
 
 def test_sidecar_signature():

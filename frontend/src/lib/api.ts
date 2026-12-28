@@ -78,7 +78,7 @@ export interface FileDetail {
     id: number; path: string; size: number; duration: number | null; container: string | null
     season: number | null; episode: number | null; title_id: number; status: Status | null
     dismissed: boolean; scan_state: string; last_probed_at: string | null; error: string | null
-    missing_since: string | null; main_language: string | null
+    missing_since: string | null; main_language: string | null; unclear_subtitles: string[]
   }
   title: { id: number; name: string; year: number | null; kind: string }
   classification: {
@@ -93,7 +93,8 @@ export interface FileDetail {
     id: number; source: 'embedded' | 'external'; path: string | null; index: number | null
     codec: string | null; format_kind: 'text' | 'bitmap'; language: string | null
     title: string | null; is_default: boolean; is_forced: boolean; frame_count: number | null
-    byte_count: number | null; stats_source: string
+    byte_count: number | null; stats_source: string; duration: number | null
+    other_name: boolean
   }[]
   overrides: Override[]
   changes: Change[]

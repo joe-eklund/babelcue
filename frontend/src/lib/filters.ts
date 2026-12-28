@@ -8,7 +8,7 @@ export const EFFORTS: { name: string; statuses: Status[]; help: string }[] = [
   { name: 'Needs acquiring', statuses: ['MISSING', 'BITMAP_ONLY'], help: 'A subtitle has to come from somewhere else.' },
 ]
 
-export const FACETS = ['status', 'kind', 'language', 'root', 'container', 'format', 'has_pgs'] as const
+export const FACETS = ['status', 'kind', 'language', 'root', 'container', 'format', 'has_pgs', 'other_name'] as const
 export type Facet = (typeof FACETS)[number]
 const FILTER_KEYS = ['q', 'view', ...FACETS]
 
@@ -32,7 +32,7 @@ export function useFilters() {
       update((p) => {
         const values = p.getAll(facet)
         p.delete(facet)
-        if (facet === 'has_pgs') {
+        if (facet === 'has_pgs' || facet === 'other_name') {
           if (!values.includes(value)) p.set(facet, value)
           return
         }

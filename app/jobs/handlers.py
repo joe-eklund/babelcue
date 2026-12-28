@@ -85,7 +85,7 @@ class Handlers:
             return self._complete(claim)
         before = (media.size, media.mtime_ns, media.sidecar_sig)
         try:
-            actual, result = self._read(media.path)
+            actual, result = self._read(media.path, media.root)
         except ProbeError as exc:
             return self._probe_failed(claim, exc)
 
@@ -109,15 +109,15 @@ class Handlers:
                 )
             s.commit()
 
-    def _read(self, path: str) -> tuple[tuple[int, int, str], ProbeResult]:
+    def _read(self, path: str, root: str) -> tuple[tuple[int, int, str], ProbeResult]:
         try:
             info = os.stat(path)
             result = parse(ffprobe.probe(self.settings, path), path)
-            names, signature = sidecars_of(
-                path, self.settings.extensions, self.settings.is_ignored
+            paths, result.unclear_subtitles, signature = sidecars_of(
+                path, root, self.settings.extensions, self.settings.is_ignored
             )
-            for name in names:
-                sidecar = describe(path, name)
+            for sidecar_path in paths:
+                sidecar = describe(path, sidecar_path)
                 add_statistics(sidecar)
                 result.subtitles.append(sidecar)
         except FileNotFoundError:
@@ -139,6 +139,8 @@ class Handlers:
             "container": result.container, "duration": result.duration,
             "last_probed_at": func.now(), "error": None, "error_transient": False,
             "sub_formats": sorted(codecs), "has_pgs": bool(codecs & PGS_CODECS),
+            "other_name": any(t.other_name for t in result.subtitles),
+            "unclear_subtitles": result.unclear_subtitles,
             "scan_state": "done" if stamp else "pending",
         }
         if stamp:
