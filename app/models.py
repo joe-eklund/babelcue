@@ -172,7 +172,7 @@ class SubtitleTrack(Base):
     frame_count: Mapped[int | None] = mapped_column(BigInteger)
     byte_count: Mapped[int | None] = mapped_column(BigInteger)
     duration: Mapped[float | None] = mapped_column(Float)
-    stats_source: Mapped[str]  # tag, packet_count, sidecar, none
+    stats_source: Mapped[str]  # tag, index, packet_count, sidecar, none
 
 
 class Classification(Base):
@@ -229,6 +229,7 @@ class Job(Base):
     created_at: Mapped[datetime] = mapped_column(server_default=func.now())
     started_at: Mapped[datetime | None]
     finished_at: Mapped[datetime | None]
+    progress: Mapped[dict | None] = mapped_column(JSONB)  # while running: see probe/meter.py
     __table_args__ = (
         Index(
             "uq_job_open", "type", "file_id", unique=True,
@@ -261,9 +262,49 @@ class ScanRun(Base):
     finished_at: Mapped[datetime | None]
 
 
+class ScanChange(Base):
+    """What a scan found out about one file. Kept for a while: see Scanner._tidy_changes."""
+
+    __tablename__ = "scan_change"
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    run_id: Mapped[int] = mapped_column(ForeignKey("scan_run.id", ondelete="CASCADE"))
+    # new, changed, gone, returned, replaced, or library: a folder's first scan, as one row
+    kind: Mapped[str]
+    file_id: Mapped[int | None] = mapped_column(ForeignKey("media_file.id", ondelete="CASCADE"))
+    old_file_id: Mapped[int | None] = mapped_column(  # replaced: the one that is gone
+        ForeignKey("media_file.id", ondelete="CASCADE")
+    )
+    status_before: Mapped[str | None]
+    old_size: Mapped[int | None] = mapped_column(BigInteger)
+    size: Mapped[int | None] = mapped_column(BigInteger)
+    video_changed: Mapped[bool] = mapped_column(Boolean, server_default=text("false"))
+    subtitles: Mapped[str | None]  # files next to the video: added, removed, changed
+    root: Mapped[str | None]  # library only
+    files: Mapped[int | None]  # library only
+    __table_args__ = (
+        Index("ix_scan_change_run", "run_id", "id"),
+        Index("ix_scan_change_file", "file_id", "id"),
+        Index(
+            "ix_scan_change_old_file", "old_file_id",
+            postgresql_where=text("old_file_id IS NOT NULL"),
+        ),
+    )
+
+
+class ScanPause(Base):
+    """At most one row; none means that scans were never paused."""
+
+    __tablename__ = "scan_pause"
+    __table_args__ = (CheckConstraint("id = 1", name="ck_scan_pause_one_row"),)
+    id: Mapped[int] = mapped_column(primary_key=True, autoincrement=False, server_default="1")
+    paused: Mapped[bool]
+    changed_at: Mapped[datetime] = mapped_column(server_default=func.now())
+
+
 class WorkerHeartbeat(Base):
     __tablename__ = "worker_heartbeat"
     worker_id: Mapped[str] = mapped_column(primary_key=True)
     hostname: Mapped[str]
     started_at: Mapped[datetime] = mapped_column(server_default=func.now())
     seen_at: Mapped[datetime] = mapped_column(server_default=func.now())
+    gave_way_at: Mapped[datetime | None]  # to other programs that use the disks

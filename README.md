@@ -1,12 +1,16 @@
 <!-- This logo has its own background, so it suits light and dark themes without a script. -->
 <img src="docs/babelcue-brand/logo-on-navy.svg" alt="Babelcue" width="320">
 
+[![Build status](https://img.shields.io/github/actions/workflow/status/joe-eklund/babelcue/ci.yml?branch=master&label=build)](https://github.com/joe-eklund/babelcue/actions/workflows/ci.yml?query=branch%3Amaster)
 [![Known vulnerabilities in the image](https://img.shields.io/endpoint?url=https%3A%2F%2Fraw.githubusercontent.com%2Fjoe-eklund%2Fbabelcue%2Fbadges%2Fvulnerabilities.json)](https://github.com/joe-eklund/babelcue/tree/badges)
+[![Docker pulls](https://img.shields.io/docker/pulls/joeeklund/babelcue)](https://hub.docker.com/r/joeeklund/babelcue)
+[![Image size](https://img.shields.io/docker/image-size/joeeklund/babelcue/edge)](https://hub.docker.com/r/joeeklund/babelcue/tags)
+[![License](https://img.shields.io/github/license/joe-eklund/babelcue)](LICENSE)
 
 Babelcue scans a video library, finds files that lack forced subtitles, and shows them in a
 dashboard. It never changes your media: the folder is mounted read-only.
 
-This is Phase 1: scanning, classification and the dashboard. It does not yet analyse audio or
+This is Phase 1: scanning, classification and the dashboard. It does not yet analyze audio or
 write subtitle files.
 
 > [!NOTE]
@@ -36,11 +40,9 @@ Planned features may change.
 | Handing missing subtitles to Bazarr | 5 | Planned |
 | More support for image subtitles (PGS) | 5 | Planned |
 
-## Install
+## Quick start
 
-You need Docker with Compose, or rootless Podman (4.4 or later) with `podman-compose` (1.6 or later).
-
-Download the compose files and the settings:
+You need Docker with Compose, or rootless Podman with `podman-compose`.
 
 ```sh
 mkdir babelcue && cd babelcue
@@ -48,96 +50,28 @@ from=https://raw.githubusercontent.com/joe-eklund/babelcue/master
 curl -fsSL -O $from/docker-compose.yml -O $from/compose.podman.yml -o .env $from/.env.example
 ```
 
-In `.env`, set `POSTGRES_PASSWORD`, `MEDIA_DIR`, `PUID` and `PGID`, and choose an image from
-[Docker Hub](https://hub.docker.com/r/joeeklund/babelcue). It runs on amd64 and arm64.
+In `.env`, set `POSTGRES_PASSWORD`, `MEDIA_DIR`, `PUID` and `PGID`. Then start it:
 
 ```sh
-BABELCUE_IMAGE=docker.io/joeeklund/babelcue:edge
+docker compose up -d
+# or: podman-compose -f docker-compose.yml -f compose.podman.yml up -d
 ```
 
-| Tag | Contents |
-| --- | --- |
-| `edge` | The newest code. The only tag until the first release |
-| `latest` | The newest release |
-| `2026.12.0` | One release, which never changes |
+Open <http://localhost:8080>. The first scan starts by itself. **There is no login**, so read
+[how to open it to other devices](https://docs.babelcue.com/install/#open-it-from-other-devices) first.
 
-Start it with Docker:
+## Documentation
 
-```sh
-docker compose pull && docker compose up -d --no-build
-```
+Everything else is at **[docs.babelcue.com](https://docs.babelcue.com/)**:
 
-Or with rootless Podman:
+- [Install](https://docs.babelcue.com/install/), with Portainer, several libraries and image tags
+- [Settings](https://docs.babelcue.com/settings/)
+- [Update and back up](https://docs.babelcue.com/update/)
+- [How scans work](https://docs.babelcue.com/scans/)
+- [Results and statuses](https://docs.babelcue.com/results/)
+- [Troubleshooting](https://docs.babelcue.com/troubleshooting/)
 
-```sh
-podman-compose -f docker-compose.yml -f compose.podman.yml pull
-podman-compose -f docker-compose.yml -f compose.podman.yml up -d --no-build
-```
-
-Open <http://localhost:8080>. The first scan starts by itself.
-
-### Your language
-
-Babelcue checks the subtitles that you need. Set the languages you understand in `.env`; the default is
-English. The first one a video has audio in counts, unless its default audio is already one of them.
-
-```sh
-MY_LANGUAGES=en,fr
-```
-
-| The video has | You need |
-| --- | --- |
-| Audio in one of your languages, even if it is not the default | A forced subtitle in that language, for the foreign parts |
-| No audio in your languages | A full subtitle in one of them, marked as forced or not |
-
-Subtitles in other languages are never reported as missing. After a change, start the stack again: the
-results are updated without reading the files again.
-
-### Automatic rescans
-
-Babelcue looks for new, changed and removed files every 6 hours, and whenever you press **Rescan**. Only
-new or changed files are read again, so a rescan is much quicker than the first scan.
-The time counts from the end of the last scan, and a rescan waits until every file found is read.
-
-To change how often it runs, set the minutes in `.env` and start the stack again. `1440` is once a day,
-and `0` turns automatic rescans off.
-
-```sh
-SCAN_INTERVAL_MINUTES=1440
-```
-
-### On a server
-
-- The dashboard listens on `127.0.0.1` only. **It has no login**, so anyone who can reach it can see
-  your file names and change decisions. Set `BIND_ADDR=0.0.0.0` only on a network you trust, or put
-  a reverse proxy with authentication in front.
-- With rootless Podman, run `loginctl enable-linger $USER` so the containers keep running after you
-  log out, and `systemctl --user enable podman-restart.service` to start them after a reboot.
-- For NFS or SMB, set `STORAGE_PROFILE=network`. Keep the database volume on a local disk.
-- For several libraries, mount their common parent and list the folders in `MEDIA_PATHS`, such as
-  `/media/movies,/media/tv`.
-
-### Back up and update
-
-The database holds your decisions; everything else can be scanned again.
-
-```sh
-docker compose exec -T db pg_dump -U babelcue babelcue > babelcue.sql
-docker compose pull && docker compose up -d --no-build     # the schema is updated at startup
-```
-
-With Podman, add `--force-recreate`. Without it, podman-compose downloads the new image but keeps the
-old containers running:
-
-```sh
-podman-compose -f docker-compose.yml -f compose.podman.yml pull
-podman-compose -f docker-compose.yml -f compose.podman.yml up -d --no-build --force-recreate
-```
-
-`POSTGRES_IMAGE=dhi.io/postgres:18-debian13` selects the hardened database image. Choose before the
-first start: the two images store data differently, so switching later needs a dump and restore.
-
-### Build it yourself
+## Build it yourself
 
 The base images come from Docker Hardened Images, so building needs a free Docker account. Leave
 `BABELCUE_IMAGE` unset, and build on the machine that runs it: an image built on an Apple Silicon Mac
@@ -147,13 +81,16 @@ does not run on an amd64 server.
 git clone https://github.com/joe-eklund/babelcue.git && cd babelcue
 docker login dhi.io      # or: podman login dhi.io
 cp .env.example .env     # then set POSTGRES_PASSWORD, MEDIA_DIR, PUID and PGID
-docker compose up -d --build
+docker compose -f docker-compose.yml -f compose.build.yml up -d --build
 ```
 
-With Podman, the last step is
-`podman-compose -f docker-compose.yml -f compose.podman.yml up -d --build --force-recreate`.
+With Podman, the last step is:
 
-### Security scans
+```sh
+podman-compose -f docker-compose.yml -f compose.build.yml -f compose.podman.yml up -d --build --force-recreate
+```
+
+## Security scans
 
 [Docker Scout](https://docs.docker.com/scout/) checks the `edge` image for known vulnerabilities after
 every change and once a day. The badge at the top shows the result and links to the list.
@@ -184,39 +121,6 @@ It is in Docker's [published statements for Python](https://github.com/docker-ha
 [published with provenance and an SBOM](https://docs.docker.com/dhi/how-to/scan/#build-child-images-with-provenance-attestations),
 as Babelcue's are.
 
-## What the statuses mean
-
-| Status | Meaning |
-| --- | --- |
-| Fixable | A text track looks forced (by its title, or under 15% of the largest track) but is not marked |
-| Derivable | A full text track exists that a forced one could be made from |
-| Missing | No subtitles in your language |
-| Image only | Only PGS or VobSub subtitles, none marked as forced |
-| Unknown | The audio language is not labelled |
-| Error | The file could not be read |
-| OK | The subtitle you need exists |
-| Not applicable | You said that it needs none |
-
-Good to know:
-
-- Subtitle files next to a video count too if they share its name: `Movie (2010).en.forced.srt`.
-  They need a language code. Files in subfolders such as `Subs/` are not looked at.
-- Titles come from folder and file names. `Show/Season 01/Show S01E02.mkv` and `Movie (2010).mkv`
-  work best; anything else is listed as "Unsorted", grouped by folder.
-- A file is read again only when it or its sidecar files change. If a library folder is empty or
-  unreadable, its files are kept, because that is what an unmounted share looks like.
-- Trailers named like `Movie (2010)-trailer.mkv` are skipped. `IGNORE_PATTERNS` in `.env` changes which
-  files and folders are. After you change it, press **Rescan**.
-- The last part of a scan is "Counting subtitle lines". Most files say how many lines each
-  subtitle track has. Files that do not, and have several tracks in one language, are read completely, one
-  at a time, to find a track with far fewer lines than the others: probably the forced one. This can take hours in a large library, but the results so
-  far are already usable. `COUNT_PACKETS_ENABLED=false` turns it off.
-- Symbolic links to folders are not followed.
-- With several filters on, the numbers beside the filter options can count a series whose matching
-  properties belong to different episodes. The list itself is exact.
-
-All settings are described in [.env.example](.env.example).
-
 ## Develop
 
 Needs [uv](https://docs.astral.sh/uv/), Node 24, ffmpeg, and a throwaway PostgreSQL:
@@ -230,11 +134,15 @@ uv run pytest -n 6                 # unit and integration tests
 uv run pytest -m scale -n 0 -s     # response times with 100,000 files
 uv run pytest -m browser           # the pages in a browser; see tests/test_browser.py
 uv run ruff check .
+uv run --only-group docs zensical serve   # the documentation, from docs/
 cd frontend && npm ci && npm run dev   # proxies /api to localhost:8080
 
-scripts/smoke.sh docker compose    # the whole stack, with either engine
-scripts/smoke.sh podman-compose -f docker-compose.yml -f compose.podman.yml
+# The whole stack, with either engine
+scripts/smoke.sh docker compose -f docker-compose.yml -f compose.build.yml
+scripts/smoke.sh podman-compose -f docker-compose.yml -f compose.build.yml -f compose.podman.yml
 ```
+
+A change that users notice also changes `docs/`. Merging to `master` updates docs.babelcue.com.
 
 After changing `app/models.py`, create a migration with
 `DATABASE_URL=… uv run alembic revision --autogenerate -m "what changed"`.
@@ -261,5 +169,8 @@ git tag v2026.12.0 && git push origin v2026.12.0
 
 The image includes ffmpeg and ffprobe (GPL) from
 [wader/static-ffmpeg](https://github.com/wader/static-ffmpeg).
+
+After the first release, change the default image in `docker-compose.yml` from `edge` to `latest`, and
+the text about it in `docs/install.md`, `docs/settings.md` and `.env.example`.
 
 Put breaking changes first in the release notes, because the version number does not show them.

@@ -1,5 +1,6 @@
 """Job queue in PostgreSQL. Everything else goes through JobQueue, so it can be swapped."""
 
+import json
 from collections.abc import Iterable
 from dataclasses import dataclass
 
@@ -12,6 +13,7 @@ SCAN, PROBE, COUNT_PACKETS, RECLASSIFY = "SCAN", "PROBE", "COUNT_PACKETS", "RECL
 PRIORITY_USER = 10
 PRIORITY_NORMAL = 50
 PRIORITY_LOW = 90
+PRIORITY_LAST = 95
 
 
 class LostLease(Exception):
@@ -25,6 +27,7 @@ class Claim:
     file_id: int | None
     attempts: int
     worker_id: str
+    priority: int = PRIORITY_NORMAL
 
 
 class JobQueue:
@@ -50,6 +53,17 @@ class JobQueue:
         )
         return done.rowcount
 
+    def paused(self, s: Session) -> bool:
+        return bool(s.scalar(text("SELECT paused FROM scan_pause")))
+
+    def set_paused(self, s: Session, paused: bool) -> None:
+        """While paused, no worker claims a job, and long ones are given back."""
+        s.execute(text("""
+            INSERT INTO scan_pause (paused) VALUES (:paused)
+            ON CONFLICT (id) DO UPDATE SET paused = excluded.paused, changed_at = now()
+            WHERE scan_pause.paused <> excluded.paused
+        """), {"paused": paused})
+
     def claim(self, s: Session, type_: str, worker_id: str) -> Claim | None:
         row = s.execute(
             text("""
@@ -59,19 +73,23 @@ class JobQueue:
                 WHERE id = (
                     SELECT id FROM job
                     WHERE state = 'queued' AND type = :type AND run_after <= now()
+                      AND NOT EXISTS (SELECT 1 FROM scan_pause WHERE paused)
                     ORDER BY priority, id FOR UPDATE SKIP LOCKED LIMIT 1
                 )
-                RETURNING id, type, file_id, attempts
+                RETURNING id, type, file_id, attempts, priority
             """),
             {"type": type_, "worker": worker_id, "lease": self.lease_seconds},
         ).one_or_none()
         s.commit()  # The claim must be visible (and unlocked) before the work starts.
-        return Claim(row.id, row.type, row.file_id, row.attempts, worker_id) if row else None
+        if row is None:
+            return None
+        return Claim(row.id, row.type, row.file_id, row.attempts, worker_id, row.priority)
 
     def _own(self, s: Session, claim: Claim, assignments: str, **params) -> None:
         done = s.execute(
             text(f"""
-                UPDATE job SET locked_by = NULL, lease_expires_at = NULL, {assignments}
+                UPDATE job SET locked_by = NULL, lease_expires_at = NULL, progress = NULL,
+                    {assignments}
                 WHERE id = :id AND state = 'running'
                   AND locked_by = :worker AND attempts = :attempts
             """),
@@ -80,7 +98,7 @@ class JobQueue:
         if done.rowcount != 1:
             raise LostLease(claim)
 
-    # These four run in the caller's transaction, together with the job's results.
+    # These five run in the caller's transaction, together with the job's results.
 
     def complete(self, s: Session, claim: Claim) -> None:
         self._own(s, claim, "state = 'done', finished_at = now()")
@@ -96,8 +114,15 @@ class JobQueue:
         )
 
     def release(self, s: Session, claim: Claim) -> None:
-        """Give an unfinished job back at shutdown without counting the attempt."""
+        """Give an unfinished job back, at shutdown or a pause, without counting the attempt."""
         self._own(s, claim, "state = 'queued', attempts = attempts - 1")
+
+    def put_off(self, s: Session, claim: Claim) -> None:
+        """Give a job back that turned out to be slow, to run after all others of its type."""
+        self._own(
+            s, claim, "state = 'queued', attempts = attempts - 1, priority = :priority",
+            priority=PRIORITY_LAST,
+        )
 
     def renew(self, s: Session, claims: Iterable[Claim]) -> None:
         for claim in claims:
@@ -111,11 +136,23 @@ class JobQueue:
                  "lease": self.lease_seconds},
             )
 
+    def report(self, s: Session, claim: Claim, progress: dict) -> None:
+        """Let the pages show how far a long job is."""
+        s.execute(
+            text("""
+                UPDATE job SET progress = CAST(:progress AS jsonb)
+                WHERE id = :id AND state = 'running'
+                  AND locked_by = :worker AND attempts = :attempts
+            """),
+            {"id": claim.id, "worker": claim.worker_id, "attempts": claim.attempts,
+             "progress": json.dumps(progress)},
+        )
+
     def recover_expired(self, s: Session) -> list[tuple[str, int | None]]:
         """Requeue jobs of dead workers. Returns (type, file_id) of those given up on."""
         rows = s.execute(
             text("""
-                UPDATE job SET locked_by = NULL, lease_expires_at = NULL,
+                UPDATE job SET locked_by = NULL, lease_expires_at = NULL, progress = NULL,
                     state = CASE WHEN attempts >= :max THEN 'failed' ELSE 'queued' END,
                     finished_at = CASE WHEN attempts >= :max THEN now() END,
                     error = 'The worker stopped while running this job.'

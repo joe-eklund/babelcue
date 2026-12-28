@@ -3,6 +3,7 @@
 import csv
 import io
 from collections.abc import Iterator
+from datetime import datetime, timedelta
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Response
@@ -13,12 +14,12 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
 from app import db
-from app.api import query
+from app.api import changes, query
 from app.api.query import SORTS, Filters
 from app.classify.languages import normalize
 from app.classify.store import classify_file, refresh_files
 from app.config import Settings, get_settings
-from app.jobs.queue import COUNT_PACKETS, PRIORITY_USER, PROBE, SCAN, JobQueue
+from app.jobs.queue import COUNT_PACKETS, PRIORITY_LAST, PRIORITY_USER, PROBE, SCAN, JobQueue
 from app.models import (
     STATUSES,
     AudioTrack,
@@ -117,6 +118,7 @@ def file_detail(file_id: int, s: Db):
         "title": _columns(s.get(Title, media.title_id)),
         "classification": _columns(classification) if classification else None,
         **{name: [_columns(r) for r in s.scalars(q)] for name, q in tracks.items()},
+        "changes": changes.of_file(s, file_id),
     }
 
 
@@ -215,6 +217,10 @@ def delete_override(override_id: int, s: Db, conf: Conf):
     return Response(status_code=204)
 
 
+class PauseIn(BaseModel):
+    paused: bool
+
+
 @router.post("/scan", status_code=202)
 def start_scan(s: Db):
     added = JobQueue().enqueue(s, SCAN, priority=PRIORITY_USER, reason="requested by user")
@@ -222,14 +228,102 @@ def start_scan(s: Db):
     return {"queued": bool(added)}
 
 
-def _seconds_left(s: Session, type_: str, waiting: int, minutes: int, least: int) -> int | None:
-    """Time for the waiting jobs at the speed of the last minutes. None until enough
-    were finished to tell."""
+@router.put("/scan/paused", status_code=204)
+def set_paused(body: PauseIn, s: Db):
+    JobQueue().set_paused(s, body.paused)
+    s.commit()
+    return Response(status_code=204)
+
+
+def _probe_seconds_left(s: Session, waiting: int) -> int | None:
+    """At the speed of the last 5 minutes. None until enough were finished to tell."""
     done, seconds = s.execute(text("""
         SELECT count(*), extract(epoch FROM now() - min(finished_at)) FROM job
-        WHERE type = :type AND finished_at > now() - make_interval(mins => :minutes)
-    """), {"type": type_, "minutes": minutes}).one()
-    return round(waiting * float(seconds) / done) if done >= least and seconds >= 20 else None
+        WHERE type = 'PROBE' AND finished_at > now() - interval '5 minutes'
+          AND finished_at > coalesce((SELECT changed_at FROM scan_pause), '-infinity')
+    """)).one()
+    return round(waiting * float(seconds) / done) if done >= 20 and seconds >= 20 else None
+
+
+# What a job does to its file. An index is a quick look; a whole file is not.
+STEP = f"""CASE WHEN j.type = 'PROBE' THEN 'tracks'
+    WHEN j.priority < {PRIORITY_LAST} THEN 'index' ELSE 'whole' END"""
+QUEUED_FILE = f"""
+    SELECT j.id, j.file_id, {STEP} AS step, f.path, f.size, f.season, f.episode,
+        t.name, t.year, j.attempts, j.error, j.started_at, j.progress,
+        CASE WHEN j.run_after > now() THEN j.run_after END AS retry_at
+    FROM job j JOIN media_file f ON f.id = j.file_id LEFT JOIN title t ON t.id = f.title_id
+"""
+
+
+def _running(s: Session) -> list[dict]:
+    return [dict(r) for r in s.execute(text(
+        f"{QUEUED_FILE} WHERE j.state = 'running' AND j.type IN ('PROBE', 'COUNT_PACKETS') "
+        "ORDER BY j.started_at, j.id"
+    )).mappings()]
+
+
+def _open_steps(s: Session) -> dict[str, dict[str, int]]:
+    """Files and bytes that each step still has to do, with the running ones."""
+    return {r.step: {"files": r.files, "bytes": int(r.bytes)} for r in s.execute(text(f"""
+        SELECT {STEP} AS step, count(*) AS files,
+            sum(greatest(f.size - coalesce((j.progress->>'done')::bigint, 0), 0)) AS bytes
+        FROM job j JOIN media_file f ON f.id = j.file_id
+        WHERE j.state IN ('queued', 'running') AND j.type IN ('PROBE', 'COUNT_PACKETS')
+        GROUP BY 1
+    """))}
+
+
+@router.get("/queue")
+def queue(
+    s: Db,
+    page: Annotated[int, Query(ge=1, le=100_000)] = 1,
+    page_size: Annotated[int, Query(ge=1, le=200)] = 50,
+):
+    """Files with work left, in the order in which the worker takes them."""
+    waiting = s.execute(text(f"""
+        {QUEUED_FILE} WHERE j.id IN (
+            SELECT id FROM job WHERE state = 'queued' AND type IN ('PROBE', 'COUNT_PACKETS')
+            ORDER BY type = 'PROBE' DESC, priority, id LIMIT :size OFFSET :skip)
+        ORDER BY j.type = 'PROBE' DESC, j.priority, j.id
+    """), {"size": page_size, "skip": (page - 1) * page_size}).mappings()
+    return {
+        "steps": _open_steps(s),
+        "running": _running(s),
+        "waiting": [dict(w) for w in waiting],
+        "total": s.scalar(text("""
+            SELECT count(*) FROM job
+            WHERE state = 'queued' AND type IN ('PROBE', 'COUNT_PACKETS')
+        """)),
+    }
+
+
+@router.get("/changes")
+def list_changes(
+    s: Db,
+    attention: bool = False,
+    page: Annotated[int, Query(ge=1, le=100_000)] = 1,
+    page_size: Annotated[int, Query(ge=1, le=50)] = 10,
+):
+    return changes.list_scans(s, attention, page, page_size)
+
+
+@router.get("/changes/{run_id}")
+def scan_changes(
+    run_id: int, s: Db,
+    attention: bool = False,
+    page: Annotated[int, Query(ge=1, le=100_000)] = 1,
+    page_size: Annotated[int, Query(ge=1, le=200)] = 50,
+):
+    found = changes.one_scan(s, run_id, attention, page, page_size)
+    if found is None:
+        raise HTTPException(404, "No such scan")
+    return found
+
+
+@router.get("/changes/{run_id}/episodes")
+def changed_episodes(run_id: int, title_id: int, kind: str, s: Db, attention: bool = False):
+    return changes.episodes(s, run_id, title_id, kind, attention)
 
 
 def _counted(s: Session) -> int:
@@ -242,27 +336,54 @@ def _counted(s: Session) -> int:
     """))
 
 
+def _next_scan_at(last: ScanRun | None, jobs: dict[str, int], minutes: int) -> datetime | None:
+    """When the worker starts the next scan by itself: see Worker._scan_is_due. None while
+    that is unknown, because the time counts from the end of the work that is still open."""
+    if not minutes or not last or SCAN in jobs or PROBE in jobs:
+        return None
+    return (last.finished_at or last.started_at) + timedelta(minutes=minutes)
+
+
 @router.get("/scan")
-def scan_status(s: Db):
+def scan_status(s: Db, conf: Conf):
     last = s.scalar(select(ScanRun).order_by(ScanRun.id.desc()).limit(1))
     jobs = {type_: n for type_, n in s.execute(text(
         "SELECT type, count(*) FROM job WHERE state IN ('queued', 'running') GROUP BY type"
     ))}
+    # The running ones. If there are none, the last one that ran, as a hint to what went wrong.
     workers = [dict(w) for w in s.execute(text("""
         SELECT hostname, started_at, seen_at, seen_at > now() - interval '60 seconds' AS alive
-        FROM worker_heartbeat ORDER BY seen_at DESC LIMIT 10
+        FROM worker_heartbeat
+        WHERE seen_at > now() - interval '60 seconds'
+           OR seen_at = (SELECT max(seen_at) FROM worker_heartbeat)
+        ORDER BY seen_at DESC LIMIT 10
     """)).mappings()]
+    paused = JobQueue().paused(s)
+    # Shown a little longer than each wait, or the notice would flicker.
+    giving_way = not paused and COUNT_PACKETS in jobs and s.scalar(text("""
+        SELECT EXISTS (SELECT 1 FROM worker_heartbeat
+                       WHERE gave_way_at > now() - interval '15 seconds')
+    """))
+    reading = None if paused else next((r for r in _running(s) if r["progress"]), None)
     # While the scan still finds files, the number waiting says little.
     seconds_left = None
-    if SCAN not in jobs and any(w["alive"] for w in workers):
+    if not paused and SCAN not in jobs and any(w["alive"] for w in workers):
         if PROBE in jobs:
-            seconds_left = _seconds_left(s, PROBE, jobs[PROBE], minutes=5, least=20)
-        elif COUNT_PACKETS in jobs:  # whole files, so far fewer of them
-            seconds_left = _seconds_left(
-                s, COUNT_PACKETS, jobs[COUNT_PACKETS], minutes=60, least=5)
+            seconds_left = _probe_seconds_left(s, jobs[PROBE])
+        elif reading and reading["progress"]["per_second"]:
+            steps = _open_steps(s)
+            if "index" not in steps:  # Those may add more whole files.
+                seconds_left = round(
+                    steps["whole"]["bytes"] / reading["progress"]["per_second"])
     return {
         "last": _columns(last) if last else None,
+        "automatic": conf.scan_interval_minutes > 0,
+        "next_scan_at":
+            None if paused else _next_scan_at(last, jobs, conf.scan_interval_minutes),
         "open_jobs": jobs,
+        "paused": paused,
+        "giving_way": giving_way,
+        "reading": reading,
         "counted": _counted(s) if COUNT_PACKETS in jobs else 0,
         "seconds_left": seconds_left,
         "workers": workers,

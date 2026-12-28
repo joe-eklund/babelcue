@@ -1,6 +1,6 @@
 import pytest
 
-from app.classify.languages import from_filename_token, normalize
+from app.classify.languages import from_filename_token, named_in, normalize, of_audio
 from app.classify.rules import Audio, Subtitle, Thresholds, classify
 
 EN = [Audio(1, "en", True)]
@@ -120,6 +120,80 @@ def test_viewer_language(audio, subs, language, status, matched):
     assert not result.needs_packet_count
 
 
+@pytest.mark.parametrize(("audio", "subs", "status", "matched"), [
+    (ZH_EN, [], "MISSING", None),
+    (ZH_EN, [sub()], "OK_TAGGED", 0),
+    (ZH_EN, [sub(kind="bitmap")], "OK_TAGGED", 0),
+    # A forced subtitle is for the dub, unless its size says otherwise.
+    (ZH_EN, [sub(is_forced=True)], "MISSING", None),
+    (ZH_EN, [sub(title="Signs & Songs")], "MISSING", None),
+    (ZH_EN, [sub(is_forced=True), sub(3)], "OK_TAGGED", 1),
+    (ZH_EN, [sub(is_forced=True, frame_count=900), sub(3, "zh", frame_count=1000)],
+     "OK_TAGGED", 0),
+    (ZH_EN, [sub(is_forced=True, frame_count=20), sub(3, "zh", frame_count=1000)],
+     "MISSING", None),
+    (ZH_EN, [sub(is_forced=True, frame_count=20),
+             sub(3, "fr", is_forced=True, frame_count=20)], "MISSING", None),
+    # Without a dub, nothing changes, nor if the default audio is in the viewer's language.
+    (ZH, [sub(is_forced=True)], "OK_TAGGED", 0),
+    ([Audio(1, "zh", True), Audio(2, "en", title="Commentary")], [sub(is_forced=True)],
+     "OK_TAGGED", 0),
+    ([Audio(1, "en", True), Audio(2, "zh")], [sub()], "DERIVABLE", 0),
+])
+def test_prefer_original_audio(audio, subs, status, matched):
+    result = classify(audio, subs, prefer_original=True)
+    assert (result.status, result.matched) == (status, matched)
+
+
+def test_prefer_original_audio_says_why():
+    result = classify(ZH_EN, [sub(is_forced=True)], prefer_original=True)
+    assert result.reasons[1:] == [
+        "You need a full subtitle to watch it in 'zh' (PREFER_ORIGINAL_AUDIO). "
+        "Audio track #2 is a 'en' dub.",
+        "Track #2 is a forced subtitle, probably for the dub.",
+    ]
+
+
+SILENT = Audio(1, "zxx", True)
+COMMENTARY = Audio(2, "en", title="Commentary by a historian")
+
+
+@pytest.mark.parametrize(("audio", "subs", "status", "matched"), [
+    ([SILENT], [], "NOT_APPLICABLE", None),
+    ([SILENT], [sub(language="fr")], "NOT_APPLICABLE", None),
+    ([SILENT], [sub(language="fr"), sub(3)], "OK_TAGGED", 1),
+    ([SILENT, COMMENTARY], [], "NOT_APPLICABLE", None),
+    ([Audio(1, "zxx"), COMMENTARY], [], "NOT_APPLICABLE", None),
+    # Real speech in another track, such as a music-only track that is the default.
+    ([SILENT, Audio(2, "en")], [sub()], "DERIVABLE", 0),
+    ([Audio(1, "en", True), Audio(2, "zxx")], [sub()], "DERIVABLE", 0),
+])
+@pytest.mark.parametrize("prefer_original", [False, True])
+def test_no_speech(audio, subs, status, matched, prefer_original):
+    result = classify(audio, subs, prefer_original=prefer_original)
+    assert (result.status, result.matched) == (status, matched)
+    assert not result.needs_packet_count
+
+
+def test_no_speech_can_be_corrected():
+    assert classify([SILENT], [sub()], language_override="en").status == "DERIVABLE"
+
+
+@pytest.mark.parametrize(("title", "subs", "language", "status"), [
+    ("Japanese and English", [], "en", "MISSING"),
+    ("Japanese and English", [sub()], "en", "DERIVABLE"),
+    ("English/Japanese 5.1", [sub(is_forced=True)], "en", "OK_TAGGED"),
+    ("Japanese, Korean", [], "ja", "MISSING"),
+    ("Japanese, Korean", [sub()], "ja", "OK_TAGGED"),
+    ("Surround 5.1", [sub()], None, "UNKNOWN"),
+    (None, [sub()], None, "UNKNOWN"),
+])
+def test_multiple_languages(title, subs, language, status):
+    result = classify([Audio(1, "mul", True, title)], subs)
+    assert (result.main_language, result.status) == (language, status)
+    assert "multiple languages" in result.reasons[0]
+
+
 def test_several_viewer_languages():
     audio = [Audio(1, "zh", True), Audio(2, "fr"), Audio(3, "en")]
     assert classify(audio, [], languages=["en", "fr"]).main_language == "en"
@@ -137,6 +211,18 @@ def test_several_viewer_languages():
 ])
 def test_normalize(tag, code):
     assert normalize(tag) == code
+
+
+@pytest.mark.parametrize(("tag", "code"), [
+    ("zxx", "zxx"), ("MUL", "mul"), ("zxx-x", "zxx"), ("und", None), (None, None), ("eng", "en"),
+])
+def test_audio_labels_are_kept(tag, code):
+    assert of_audio(tag) == code
+
+
+def test_languages_named_in_a_title():
+    assert named_in("Japanese & English (Japanese dub)") == ["ja", "en"]
+    assert named_in("Stereo") == named_in(None) == []
 
 
 def test_filename_tokens_must_be_known():

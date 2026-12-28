@@ -30,9 +30,16 @@ REQUESTS = {
     "search word": ("/api/titles", {"q": "number 1234"}),
     "search two letters": ("/api/titles", {"q": "mo"}),
     "search nothing": ("/api/titles", {"q": "zzzzqq"}),
+    "queue": ("/api/queue", {}),
     "facets": ("/api/facets", {}),
     "facets filtered": ("/api/facets", {"view": "all", "language": "en", "q": "movie"}),
     "episodes": ("/api/titles/41000/files", {"view": "all"}),
+    "history": ("/api/changes", {}),
+    "history attention": ("/api/changes", {"attention": True}),
+    "one scan": ("/api/changes/2", {}),
+    "one scan last page": ("/api/changes/2", {"page": 840}),
+    "one scan attention": ("/api/changes/2", {"attention": True}),
+    "scan episodes": ("/api/changes/2/episodes", {"title_id": 41000, "kind": "changed"}),
     "file": ("/api/files/50000", {}),
 }
 
@@ -84,6 +91,17 @@ def fill(s):
     s.execute(text("""
         UPDATE media_file f SET status = c.status, main_language = c.main_audio_language
         FROM classification c WHERE c.file_id = f.id"""))
+    # Months of small scans, and one that found all files changed.
+    s.execute(text("""
+        INSERT INTO scan_run (state, started_at)
+        SELECT 'done', now() - make_interval(hours => 6 * (300 - g))
+        FROM generate_series(1, 300) g"""))
+    s.execute(text("""
+        INSERT INTO scan_change (run_id, kind, file_id, status_before, old_size, size)
+        SELECT 2, 'changed', id, 'MISSING', 1, 2 FROM media_file"""))
+    s.execute(text("""
+        INSERT INTO scan_change (run_id, kind, file_id, size)
+        SELECT 2 + g % 298, 'changed', g * 20, 1 FROM generate_series(1, 3000) g"""))
     s.commit()
     refresh_rollups(s, range(1, MOVIES + SERIES + 1))
     s.commit()

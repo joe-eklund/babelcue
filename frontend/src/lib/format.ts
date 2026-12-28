@@ -1,4 +1,4 @@
-import type { Override, Status } from './api'
+import type { Change, Override, QueuedFile, Status } from './api'
 
 // No amber or orange here: amber is a brand color, not a signal.
 export const STATUS_INFO: Record<Status, { label: string; dot: string; help: string }> = {
@@ -20,7 +20,7 @@ export const STATUS_INFO: Record<Status, { label: string; dot: string; help: str
   },
   UNKNOWN: {
     label: 'Unknown', dot: 'bg-slate-400',
-    help: 'The audio language is not labelled.',
+    help: 'The audio language is not labeled.',
   },
   ERROR: { label: 'Error', dot: 'bg-red-600', help: 'The file could not be read.' },
   OK_TAGGED: {
@@ -29,7 +29,7 @@ export const STATUS_INFO: Record<Status, { label: string; dot: string; help: str
   },
   NOT_APPLICABLE: {
     label: 'Not applicable', dot: 'bg-slate-300 dark:bg-slate-600',
-    help: 'Marked as not needing forced subtitles.',
+    help: 'There is nothing to translate.',
   },
 }
 
@@ -41,7 +41,7 @@ export const formatName = (codec: string) => FORMAT_NAMES[codec] ?? codec
 
 const names = new Intl.DisplayNames(['en'], { type: 'language', fallback: 'code' })
 export function languageName(code: string | null): string {
-  if (!code) return 'Unlabelled'
+  if (!code) return 'Unlabeled'
   try {
     return names.of(code) ?? code
   } catch {
@@ -80,8 +80,20 @@ export function timeLeft(seconds: number): string {
   return `about ${Math.round(minutes / 60)} hours left`
 }
 
-export const dateTime = (iso: string) =>
-  new Date(iso).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })
+const style = { dateStyle: 'medium', timeStyle: 'short' } as const
+
+/** In the time zone set with TZ, because some browsers report UTC for privacy. */
+function dateFormat() {
+  const timeZone = document.querySelector<HTMLMetaElement>('meta[name="time-zone"]')?.content || undefined
+  try {
+    return new Intl.DateTimeFormat(undefined, { ...style, timeZone })
+  } catch {
+    return new Intl.DateTimeFormat(undefined, style) // a zone this browser does not know
+  }
+}
+const dates = dateFormat()
+
+export const dateTime = (iso: string) => dates.format(new Date(iso))
 
 export const episodeCode = (season: number | null, episode: number | null) =>
   episode === null
@@ -89,6 +101,39 @@ export const episodeCode = (season: number | null, episode: number | null) =>
     : `S${String(season ?? 0).padStart(2, '0')}E${String(episode).padStart(2, '0')}`
 
 export const fileName = (path: string) => path.slice(path.lastIndexOf('/') + 1)
+
+export const queuedName = (f: Pick<QueuedFile, 'name' | 'path' | 'year' | 'season' | 'episode'>) =>
+  f.name === null
+    ? fileName(f.path)
+    : [f.name, f.year && `(${f.year})`, episodeCode(f.season, f.episode)].filter(Boolean).join(' ')
+
+function sizes(c: Change): string {
+  if (c.old_size === null || c.size === null) return ''
+  const [old, now] = [bytes(c.old_size), bytes(c.size)]
+  return old === now ? '' : `, ${old} → ${now}`
+}
+
+/** What happened to the file, in a few words. */
+export function describeChange(c: Change): string {
+  const details = [
+    c.video_changed && `video file changed${sizes(c)}`,
+    c.subtitles && `subtitle file ${c.subtitles}`,
+  ].filter(Boolean).join(', ')
+  switch (c.kind) {
+    case 'new':
+      return 'New'
+    case 'gone':
+      return 'Gone'
+    case 'replaced':
+      return c.old_size === c.size ? 'Renamed or moved' : `Replaced${sizes(c)}`
+    case 'returned':
+      return details ? `Back again, ${details}` : 'Back again'
+    case 'library':
+      return 'First scan'
+    case 'changed':
+      return details.charAt(0).toUpperCase() + details.slice(1)
+  }
+}
 
 export function describeOverride(o: Override): string {
   const scope = o.title_id ? 'Whole title: ' : ''

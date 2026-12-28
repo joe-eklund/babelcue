@@ -2,6 +2,7 @@
 
 import os
 import threading
+import time
 
 import pytest
 from sqlalchemy import func, select, text
@@ -11,10 +12,19 @@ from app.classify.store import ROLLUP_SELECT
 from app.config import Settings
 from app.jobs.queue import COUNT_PACKETS, PROBE, RECLASSIFY, SCAN, JobQueue, LostLease
 from app.models import Job, MediaFile, ScanRun, SubtitleTrack
-from app.probe import ffprobe
+from app.probe import ffprobe, matroska, pressure
 from app.scanner import scan as scan_module
 from app.scanner.scan import Interrupted, Scanner
 from tests.media import Sub, srt
+
+
+@pytest.fixture
+def no_index(monkeypatch):
+    """As if no file had a usable index, so that all of it must be read."""
+    def count_events(path):
+        raise matroska.Unusable("no index")
+
+    monkeypatch.setattr(matroska, "count_events", count_events)
 
 
 def scan(worker):
@@ -89,14 +99,55 @@ def test_real_files_end_to_end(s, library, make_worker):
     check_rollups(s)
 
 
-def test_packet_count_finds_a_small_track(s, library, make_worker):
+def test_index_finds_a_small_track(s, library, make_worker, monkeypatch):
+    library.video("A (2001).mkv", audio=("eng", "fre"), statistics=False,
+                  subs=[Sub(events=70), Sub(codec="pgs", events=9), Sub(events=4)])
+    monkeypatch.setattr(ffprobe, "count_packets", None)  # must not be needed
+    worker = make_worker()
+    scan(worker)
+    drain(worker)
+    assert drain(worker, [COUNT_PACKETS]) == 1
+    assert statuses(s) == {"A (2001).mkv": "FIXABLE_UNTAGGED"}
+    assert s.execute(select(SubtitleTrack.frame_count, SubtitleTrack.stats_source)
+                     .order_by(SubtitleTrack.index)).all() == [
+        (70, "index"), (18, "index"), (4, "index")]
+    check_rollups(s)
+
+
+def test_files_without_an_index_are_read_last(s, library, make_worker, monkeypatch, caplog):
+    for name in "ABC":
+        library.video(f"{name} (2001).mkv", statistics=False,
+                      subs=[Sub(events=70), Sub(events=4)])
+    count_events = matroska.count_events
+
+    def all_but_a(path):
+        if "A (2001)" in path:
+            raise matroska.Unusable("no index")
+        return count_events(path)
+
+    monkeypatch.setattr(matroska, "count_events", all_but_a)
+    caplog.set_level("INFO", "app.jobs.handlers")
+    worker = make_worker()
+    scan(worker)
+    drain(worker)
+    for _ in range(3):
+        assert worker.run_one([COUNT_PACKETS])
+    assert open_jobs(s) == [("COUNT_PACKETS", "queued", 0, None)]
+    assert "no complete subtitle index (no index), will read all of" in caplog.text
+    assert statuses(s) == {"A (2001).mkv": "DERIVABLE", "B (2001).mkv": "FIXABLE_UNTAGGED",
+                           "C (2001).mkv": "FIXABLE_UNTAGGED"}
+    assert drain(worker, [COUNT_PACKETS]) == 1
+    assert set(statuses(s).values()) == {"FIXABLE_UNTAGGED"}
+
+
+def test_packet_count_finds_a_small_track(s, library, make_worker, no_index):
     library.video("A (2001).mkv", subs=[Sub(events=70), Sub(events=4)], statistics=False)
     library.video("B (2001).mkv", subs=[Sub()], statistics=False)
     worker = make_worker()
     scan(worker)
     drain(worker)
     assert set(statuses(s).values()) == {"DERIVABLE"}
-    assert drain(worker, [COUNT_PACKETS]) == 1  # B has nothing to compare
+    assert drain(worker, [COUNT_PACKETS]) == 2  # index, then all of A; B has nothing to compare
     assert statuses(s)["A (2001).mkv"] == "FIXABLE_UNTAGGED"
     counts = s.execute(select(SubtitleTrack.frame_count, SubtitleTrack.stats_source)
                        .where(SubtitleTrack.stats_source == "packet_count")).all()
@@ -252,6 +303,46 @@ def test_changed_thresholds_reclassify_without_probing(s, library, make_worker):
     assert drain(worker, [RECLASSIFY]) == 0
 
 
+def test_original_audio_setting_updates_results(s, library, make_worker):
+    library.video("A (2001).mkv", audio=("chi", "eng"), subs=[Sub()])
+    scan(make_worker())
+    drain(make_worker())
+    assert statuses(s)["A (2001).mkv"] == "DERIVABLE"
+    original = make_worker(prefer_original_audio=True)
+    original._queue_reclassify()
+    assert drain(original, [RECLASSIFY]) == 1
+    assert statuses(s)["A (2001).mkv"] == "OK_TAGGED"
+    check_rollups(s)
+
+
+def test_audio_labels_from_before_they_were_kept(s, library, make_worker):
+    library.video("Silent (1922).mkv", audio=("zxx",))
+    library.video("Unlabeled (2001).mkv", audio=(None,))
+    library.video("English (2001).mkv")
+    worker = make_worker()
+    scan(worker)
+    drain(worker)
+    after = {"Silent (1922).mkv": "NOT_APPLICABLE", "Unlabeled (2001).mkv": "UNKNOWN",
+             "English (2001).mkv": "MISSING"}
+    assert statuses(s) == after
+    # As version 3 left it.
+    s.execute(text("UPDATE audio_track SET language = NULL WHERE language = 'zxx'"))
+    s.execute(text("UPDATE classification SET status = 'UNKNOWN' WHERE status = 'NOT_APPLICABLE'"))
+    s.execute(text("UPDATE classification SET rules_version = '3' || substr(rules_version, 2)"))
+    s.commit()
+    worker._queue_reclassify()
+    assert drain(worker, [RECLASSIFY]) == 1
+    assert statuses(s)["Silent (1922).mkv"] == "UNKNOWN"
+    assert drain(worker) == 2  # not the English one
+    assert statuses(s) == after
+    check_rollups(s)
+    # Only once, also when the rules or settings change again.
+    changed = make_worker(forced_max_ratio=0.5)
+    changed._queue_reclassify()
+    assert drain(changed, [RECLASSIFY]) == 1
+    assert drain(changed) == 0
+
+
 def test_changed_languages_update_results_and_counts(s, library, make_worker):
     library.video("A (2001).mkv", audio=("chi",), statistics=False,
                   subs=[Sub(language="chi", events=70), Sub(language="chi", events=4), Sub()])
@@ -389,6 +480,28 @@ def test_parallel_probes_of_one_series_keep_the_rollup_right(s, library, make_wo
     check_rollups(s)
 
 
+def test_a_stopped_worker_leaves_no_entry(s, make_worker):
+    def entries():
+        s.rollback()
+        return s.scalars(text("SELECT hostname FROM worker_heartbeat")).all()
+
+    s.execute(text("INSERT INTO worker_heartbeat (worker_id, hostname) VALUES ('w', 'other')"))
+    s.commit()
+    worker = make_worker()
+    thread = threading.Thread(target=worker.run)
+    thread.start()
+    try:
+        deadline = time.monotonic() + 10
+        while len(entries()) < 2 and time.monotonic() < deadline:
+            time.sleep(0.05)
+        assert sorted(entries()) == sorted(["other", worker.hostname])
+    finally:
+        worker.stop.set()
+        thread.join(15)
+    assert not thread.is_alive()
+    assert entries() == ["other"]
+
+
 def test_periodic_scan(s, make_worker):
     worker = make_worker(scan_interval_minutes=5)
     worker.maintain()
@@ -445,3 +558,121 @@ def test_rescan_waits_until_the_found_files_are_read(s, library, make_worker):
 
 def test_rescans_every_six_hours_by_default():
     assert Settings().scan_interval_minutes == 360
+
+
+def pause(paused=True):
+    with db.session() as s:
+        JobQueue().set_paused(s, paused)
+        s.commit()
+
+
+def open_jobs(s):
+    s.rollback()
+    return s.execute(text("SELECT type, state, attempts, locked_by FROM job "
+                          "WHERE state IN ('queued', 'running')")).all()
+
+
+def test_nothing_starts_while_paused(s, library, make_worker):
+    library.text("A (2001).mkv", "broken")
+    worker = make_worker(scan_interval_minutes=5)
+    pause()
+    worker.maintain()
+    assert open_jobs(s) == []  # no periodic scan either
+    worker.queue.enqueue(s, SCAN)
+    s.commit()
+    everything = [SCAN, RECLASSIFY, PROBE, COUNT_PACKETS]
+    assert drain(make_worker(), everything) == 0  # also after a restart
+    pause(False)
+    assert drain(worker, everything) == 2
+
+
+def test_pause_during_the_walk(s, library, make_worker, monkeypatch):
+    for name in ("A (2001).mkv", "B (2002).mkv", "C (2003).mkv"):
+        library.text(name, "broken")
+    monkeypatch.setattr(scan_module, "BATCH", 1)
+    store = Scanner._store
+    monkeypatch.setattr(Scanner, "_store", lambda *args: (store(*args), pause()))
+    worker = make_worker()
+    scan(worker)
+    s.rollback()
+    assert s.scalar(select(func.count()).select_from(MediaFile)) == 1
+    assert s.scalar(select(ScanRun.state)) == "interrupted"
+    assert ("SCAN", "queued", 0, None) in open_jobs(s)
+
+    monkeypatch.setattr(Scanner, "_store", store)
+    pause(False)
+    assert drain(worker, [SCAN]) == 1
+    s.rollback()
+    assert s.scalar(select(func.count()).select_from(MediaFile)) == 3
+    assert s.scalar(text("SELECT count(*) FROM media_file WHERE missing_since IS NOT NULL")) == 0
+
+
+def test_pause_while_counting(s, library, make_worker, monkeypatch, no_index):
+    library.video("A (2001).mkv", subs=[Sub(events=70), Sub(events=4)], statistics=False)
+    worker = make_worker()
+    scan(worker)
+    drain(worker)
+    assert worker.run_one([COUNT_PACKETS])  # looks for an index
+    give_way = pressure.give_way
+    monkeypatch.setattr(pressure, "give_way", lambda on_busy: pause())
+    assert worker.run_one([COUNT_PACKETS])
+    assert open_jobs(s) == [("COUNT_PACKETS", "queued", 0, None)]
+
+    monkeypatch.setattr(pressure, "give_way", give_way)
+    assert drain(worker, [COUNT_PACKETS]) == 0
+    pause(False)
+    assert drain(worker, [COUNT_PACKETS]) == 1
+    assert open_jobs(s) == []
+    assert s.scalar(select(func.count()).where(SubtitleTrack.stats_source == "packet_count")) == 2
+
+
+def test_progress_is_kept_only_while_running(
+    s, client, library, make_worker, monkeypatch, no_index,
+):
+    path = library.video("A (2001).mkv", statistics=False, subs=[Sub(events=70), Sub(events=4)])
+    worker = make_worker()
+    scan(worker)
+    drain(worker)
+    assert worker.run_one([COUNT_PACKETS])  # looks for an index
+    seen = []
+
+    def stop_after_the_first_look():
+        seen.append(client.get("/api/queue").json()["running"])
+        return len(seen) > 1
+
+    monkeypatch.setattr(ffprobe, "CHUNK", 1000)
+    monkeypatch.setattr(pressure, "WORK_SECONDS", 0)
+    worker.handlers.should_stop = stop_after_the_first_look
+    assert worker.run_one([COUNT_PACKETS])
+    assert seen[0][0]["progress"] is None
+    assert seen[1][0]["progress"]["size"] == path.stat().st_size
+    assert open_jobs(s) == [("COUNT_PACKETS", "queued", 0, None)]
+    assert s.scalar(select(Job.progress).where(Job.state == "queued")) is None
+
+
+def test_giving_way_is_shown(s, client, library, make_worker, monkeypatch, no_index):
+    library.video("A (2001).mkv", subs=[Sub(events=70), Sub(events=4)], statistics=False)
+    worker = make_worker()
+    worker.maintain()
+    scan(worker)
+    drain(worker)
+    assert worker.run_one([COUNT_PACKETS])  # looks for an index
+    seen = []
+
+    def shown():
+        return client.get("/api/scan").json()["giving_way"]
+
+    def give_way(on_busy):
+        seen.append(shown())
+        on_busy()
+        seen.append(shown())
+        s.execute(text("UPDATE worker_heartbeat SET gave_way_at = now() - interval '20 s'"))
+        s.commit()
+        seen.append(shown())
+
+    monkeypatch.setattr(pressure, "give_way", give_way)
+    assert worker.run_one([COUNT_PACKETS])
+    assert seen == [False, True, False]
+    s.execute(text("UPDATE worker_heartbeat SET gave_way_at = now()"))
+    s.commit()
+    assert shown() is False  # nothing is being counted any more

@@ -1,10 +1,8 @@
-# Works with Docker as is. With rootless Podman, add compose.podman.yml (see README).
+# Works with Docker as is. With rootless Podman, add compose.podman.yml: see docs.babelcue.com/install.
 name: babelcue
 
 x-app: &app
-  image: ${BABELCUE_IMAGE:-localhost/babelcue:latest}
-  build:
-    context: .
+  image: ${BABELCUE_IMAGE:-docker.io/joeeklund/babelcue:edge}
   user: "${PUID:-1000}:${PGID:-1000}"
   restart: unless-stopped
   cap_drop: [ALL]
@@ -17,13 +15,16 @@ x-environment: &environment
   MEDIA_PATHS: ${MEDIA_PATHS:-/media}
   VIDEO_EXTENSIONS: ${VIDEO_EXTENSIONS:-mkv,mp4,m4v,mov,avi,webm,ts,m2ts,wmv,mpg,mpeg}
   MY_LANGUAGES: ${MY_LANGUAGES:-en}
+  PREFER_ORIGINAL_AUDIO: ${PREFER_ORIGINAL_AUDIO:-false}
   # No colon: an empty value turns it off.
   IGNORE_PATTERNS: ${IGNORE_PATTERNS-*-trailer.*}
   STORAGE_PROFILE: ${STORAGE_PROFILE:-local}
   PROBE_CONCURRENCY: ${PROBE_CONCURRENCY:-}
   PROBE_TIMEOUT_SECONDS: ${PROBE_TIMEOUT_SECONDS:-}
   SCAN_INTERVAL_MINUTES: ${SCAN_INTERVAL_MINUTES:-360}
+  TZ: ${TZ:-}
   COUNT_PACKETS_ENABLED: ${COUNT_PACKETS_ENABLED:-true}
+  GIVE_WAY: ${GIVE_WAY:-true}
   FORCED_MAX_RATIO: ${FORCED_MAX_RATIO:-0.15}
   FORCED_MIN_FRAMES: ${FORCED_MIN_FRAMES:-3}
   FORCED_MIN_BYTES: ${FORCED_MIN_BYTES:-100}

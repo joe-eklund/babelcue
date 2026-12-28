@@ -1,0 +1,40 @@
+# Builds docs.babelcue.com from docs/. Pull requests only check that it builds.
+name: Docs
+on:
+  push:
+    branches: [master]
+    paths: [docs/**, zensical.toml, uv.lock, .github/workflows/docs.yml]
+  pull_request:
+    paths: [docs/**, zensical.toml, uv.lock, .github/workflows/docs.yml]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10.4.2
+      - run: uv run --frozen --only-group docs zensical build --clean --strict
+      - if: github.event_name != 'pull_request'
+        uses: actions/upload-pages-artifact@v5
+        with:
+          path: site
+
+  # Needs GitHub Pages turned on in the settings of the repository, with GitHub Actions as the source.
+  deploy:
+    if: github.event_name != 'pull_request'
+    needs: build
+    runs-on: ubuntu-24.04
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    concurrency: pages
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v5

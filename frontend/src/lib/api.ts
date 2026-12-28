@@ -96,10 +96,59 @@ export interface FileDetail {
     byte_count: number | null; stats_source: string
   }[]
   overrides: Override[]
+  changes: Change[]
   history: {
     id: number; type: string; state: string; queued_reason: string | null; error: string | null
     created_at: string; finished_at: string | null
   }[]
+}
+
+/** What a job still has to do with its file. */
+export type Step = 'tracks' | 'index' | 'whole'
+
+export interface QueuedFile {
+  id: number; file_id: number; step: Step; path: string; size: number
+  name: string | null; year: number | null; season: number | null; episode: number | null
+  attempts: number; error: string | null; started_at: string | null; retry_at: string | null
+  progress: {
+    done: number; size: number; per_second: number | null; reading: number | null
+    others: number | null
+  } | null
+}
+
+export interface Queue {
+  steps: Partial<Record<Step, { files: number; bytes: number }>>
+  running: QueuedFile[]
+  waiting: QueuedFile[]
+  total: number
+}
+
+/** What a scan found out about one file, or about a library that it saw for the first time. */
+export interface Change {
+  id: number; run_id: number; found_at: string
+  kind: 'new' | 'changed' | 'gone' | 'returned' | 'replaced' | 'library'
+  file_id: number | null; path: string | null; name: string | null; year: number | null
+  season: number | null; episode: number | null
+  old_file_id: number | null; old_path: string | null
+  old_size: number | null; size: number | null; video_changed: boolean
+  subtitles: 'added' | 'removed' | 'changed' | null
+  before: Status | null; after: Status | null; checking: boolean
+  root: string | null; files: number | null
+}
+
+/** Several episodes of one series with the same kind of change. */
+export interface ChangedSeries {
+  id: number; kind: Change['kind']; title_id: number; name: string; year: number | null
+  episodes: number; statuses: Partial<Record<Status, number>>; checking: number
+}
+
+export interface ScanChanges {
+  run_id: number
+  found_at: string
+  counts: Partial<Record<Change['kind'], number>>
+  rows: (Change | ChangedSeries)[]
+  total: number // rows
+  files: number
 }
 
 export interface ScanStatus {
@@ -108,7 +157,12 @@ export interface ScanStatus {
     files_seen: number; files_new: number; files_changed: number; files_missing: number
     files_skipped: number; warnings: string[]; started_at: string; finished_at: string | null
   } | null
+  automatic: boolean
+  next_scan_at: string | null
   open_jobs: Record<string, number>
+  paused: boolean
+  giving_way: boolean
+  reading: QueuedFile | null
   counted: number
   seconds_left: number | null
   workers: { hostname: string; started_at: string; seen_at: string; alive: boolean }[]
@@ -138,7 +192,7 @@ export function useScan() {
 }
 
 export function isBusy(scan?: ScanStatus): boolean {
-  return !!scan && Object.values(scan.open_jobs).some((n) => n > 0)
+  return !!scan && !scan.paused && Object.values(scan.open_jobs).some((n) => n > 0)
 }
 
 /** Fetch everything once more when a scan or its jobs start or end. The timed refreshes
@@ -171,6 +225,14 @@ function useGet<T>(path: string) {
 export const useOverview = () => useGet<Overview>('/api/overview')
 export const useTitles = (query: string) => useGet<TitlePage>(`/api/titles?${query}`)
 export const useFacets = (query: string) => useGet<Facets>(`/api/facets?${query}`)
+export const useQueue = (page: number, size: number) =>
+  useGet<Queue>(`/api/queue?page=${page}&page_size=${size}`)
+export const useChanges = (attention: boolean, page: number, size: number) =>
+  useGet<{ total: number; scans: ScanChanges[] }>(`/api/changes?attention=${attention}&page=${page}&page_size=${size}`)
+export const useScanChanges = (run: string, attention: boolean, page: number, size: number) =>
+  useGet<ScanChanges>(`/api/changes/${run}?attention=${attention}&page=${page}&page_size=${size}`)
+export const useChangedEpisodes = (run: number, series: ChangedSeries, attention: boolean) =>
+  useGet<Change[]>(`/api/changes/${run}/episodes?title_id=${series.title_id}&kind=${series.kind}&attention=${attention}`)
 export const useSettings = () => useGet<Record<string, unknown>>('/api/settings')
 
 export function useTitleFiles(id: number, query: string) {
@@ -205,6 +267,14 @@ export interface NewOverride {
 }
 
 export const useStartScan = () => useChange(() => request('/api/scan', { method: 'POST' }))
+export const usePauseScans = () =>
+  useChange((paused: boolean) =>
+    request('/api/scan/paused', {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ paused }),
+    }),
+  )
 export const useProbe = () =>
   useChange((id: number) => request(`/api/files/${id}/probe`, { method: 'POST' }))
 export const useAddOverride = () =>

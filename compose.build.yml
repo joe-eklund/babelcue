@@ -1,0 +1,10 @@
+# Build the image from this folder instead of downloading it:
+#   docker compose -f docker-compose.yml -f compose.build.yml up -d --build
+x-build: &build
+  image: ${BABELCUE_IMAGE:-localhost/babelcue:latest}
+  build:
+    context: .
+
+services:
+  api: *build
+  worker: *build

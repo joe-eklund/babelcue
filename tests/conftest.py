@@ -9,6 +9,7 @@ from sqlalchemy import text
 
 from app import db
 from app.config import Settings, get_settings
+from app.probe import pressure
 from app.worker import Worker
 from tests.media import Library
 
@@ -36,11 +37,18 @@ def database():
 def s(database):
     with db.session() as session:
         session.execute(text(
-            "TRUNCATE title, media_file, job, scan_run, worker_heartbeat, override "
+            "TRUNCATE title, media_file, job, scan_run, worker_heartbeat, override, "
+            "scan_pause, scan_change "
             "RESTART IDENTITY CASCADE"
         ))
         session.commit()
         yield session
+
+
+@pytest.fixture(autouse=True)
+def short_blind_rest(monkeypatch):
+    """Only Linux tells how busy the disks are; elsewhere each count would take seconds."""
+    monkeypatch.setattr(pressure, "BLIND_REST", 0.01)
 
 
 @pytest.fixture

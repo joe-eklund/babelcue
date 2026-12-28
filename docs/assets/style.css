@@ -1,0 +1,120 @@
+@font-face {
+  font-family: Archivo;
+  font-weight: 100 900;
+  font-display: swap;
+  src: url(fonts/archivo-latin-ext-wght-normal.woff2) format("woff2");
+}
+@font-face {
+  font-family: Archivo;
+  font-weight: 100 900;
+  font-display: swap;
+  src: url(fonts/archivo-latin-wght-normal.woff2) format("woff2");
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+2000-206F,
+    U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+:root {
+  --md-text-font: Archivo, Arial, sans-serif;
+}
+
+/* Two boxes and what goes between them, on the page about Babelcue and the Index. */
+.flow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: stretch;
+  gap: 0.6rem;
+  margin: 1.2rem 0;
+}
+.flow > div {
+  flex: 1 1 11rem;
+  padding: 0.7rem 0.9rem;
+  border: 1px solid currentColor;
+  border-radius: 0.4rem;
+}
+.flow > .between {
+  border-style: dashed;
+}
+.flow p {
+  margin: 0;
+}
+
+/* The brand's navy and cream instead of the theme's blue. */
+:root [data-md-color-scheme="default"] {
+  --md-primary-fg-color: #1b2340;
+  --md-accent-fg-color: #1b2340;
+  --md-typeset-a-color: #1b2340;
+}
+:root [data-md-color-scheme="slate"] {
+  --md-primary-fg-color: #f3e9d2;
+  --md-primary-bg-color: #1b2340;
+  --md-accent-fg-color: #f3e9d2;
+  --md-typeset-a-color: #f3e9d2;
+}
+/* Names of settings stay in one piece. */
+.md-typeset td:first-child code {
+  white-space: nowrap;
+}
+
+/* Statuses, with the same names and colors as in the app (frontend/src/lib/format.ts). */
+.status {
+  white-space: nowrap;
+  font-weight: 600;
+}
+.status::before {
+  content: "";
+  display: inline-block;
+  width: 0.5rem;
+  height: 0.5rem;
+  margin-right: 0.4rem;
+  border-radius: 50%;
+  background: var(--dot);
+}
+.status.fixable { --dot: #00a6f4; }
+.status.derivable { --dot: #8e51ff; }
+.status.missing { --dot: #a800b7; }
+.status.image-only { --dot: #fb64b6; }
+.status.unknown { --dot: #90a1b9; }
+.status.error { --dot: #e7000b; }
+.status.ok { --dot: #009966; }
+.status.not-applicable { --dot: #cad5e2; }
+[data-md-color-scheme="slate"] .status.not-applicable { --dot: #45556c; }
+
+/* The theme's warnings are orange, but amber is only for the logo. */
+.md-typeset .admonition.warning,
+.md-typeset details.warning {
+  background-color: #e7000b1a;
+  border-color: #e7000b;
+}
+.md-typeset .warning > .admonition-title::before,
+.md-typeset .warning > summary::before {
+  background-color: #e7000b;
+}
+.md-typeset .warning > .admonition-title::after,
+.md-typeset .warning > summary::after {
+  color: #e7000b;
+}
+
+/* Icons before a bold name, and the three steps of a scan in one row. */
+.md-typeset .twemoji:has(+ strong) {
+  margin-right: 0.25rem;
+}
+@media (min-width: 60em) {
+  .md-typeset .grid.steps {
+    grid-template-columns: repeat(3, 1fr);
+  }
+}
+
+/* On a phone, a wide diagram scrolls sideways instead of getting too small to read. */
+.diagram {
+  overflow-x: auto;
+}
+.diagram.wide .mermaid {
+  min-width: 34rem;
+}
+
+/* Diagrams: clear lines, also in dark mode. */
+:root > * {
+  --md-mermaid-edge-color: #4a5378;
+}
+[data-md-color-scheme="slate"] {
+  --md-mermaid-edge-color: #d5d9e6;
+}

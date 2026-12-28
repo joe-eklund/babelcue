@@ -6,7 +6,7 @@ from pathlib import Path
 
 import uvicorn
 from fastapi import FastAPI, HTTPException
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from sqlalchemy import text
 
@@ -21,6 +21,8 @@ MEDIA_TYPES = {
     ".ico": "image/x-icon",
     ".png": "image/png",
 }
+
+NO_TIME_ZONE = 'name="time-zone" content=""'  # in frontend/index.html
 
 
 @asynccontextmanager
@@ -45,6 +47,7 @@ def create_app() -> FastAPI:
 
     static = Path(get_settings().static_dir)
     if (static / "index.html").is_file():
+        index = (static / "index.html").read_text()
         app.mount("/assets", StaticFiles(directory=static / "assets"), name="assets")
 
         # Icons and the manifest, which browsers expect at the root. Listed once at
@@ -62,7 +65,9 @@ def create_app() -> FastAPI:
             if path == "api" or path.startswith("api/"):
                 raise HTTPException(404)
             # Every other path is a client-side route.
-            return FileResponse(static / "index.html", headers={"Cache-Control": "no-cache"})
+            # The time zone is part of the page, so that no time is ever shown in another one.
+            html = index.replace(NO_TIME_ZONE, f'name="time-zone" content="{get_settings().tz}"')
+            return HTMLResponse(html, headers={"Cache-Control": "no-cache"})
 
     return app
 
