@@ -95,31 +95,11 @@ podman-compose -f docker-compose.yml -f compose.build.yml -f compose.podman.yml 
 [Docker Scout](https://docs.docker.com/scout/) checks the `edge` image for known vulnerabilities after
 every change and once a day. The badge at the top shows the result and links to the list.
 
-**The one low vulnerability it lists is a false alarm.**
-[GHSA-xmj3-9gf7-h52w](https://github.com/advisories/GHSA-xmj3-9gf7-h52w) is in the file
-`setuptools/wheel.py`, which is not in what the scanner found: a single module of `setuptools` 70.3.0
-that `pip` bundles. `pip` lists it as the whole package. The full `setuptools` in the image is a newer
-version with the fix. Both come with the
-[Docker Hardened Image for Python](https://hub.docker.com/hardened-images/catalog/dhi/python) that
-Babelcue is built on, and the newest `pip` still bundles this version, so there is no update to install.
-
-Docker explains the same finding for
-[another of its images](https://github.com/docker-hardened-images/advisories/blob/24935ea109ed332ee05de23cbdabc1b628626ff4/vex/miniconda3/dhi-miniconda3.vex.json),
-but has not done so for the Python image yet. Once it does, the finding leaves the list by itself:
-
-> The copy of setuptools that pip vendors (pip/_vendor/pkg_resources) contains only pkg_resources and
-> no setuptools/wheel.py, so the vulnerable code is not present in this image.
-
-Other scanners may also report CVE-2025-47273 and CVE-2026-59890 for the same module. Both are false
-alarms too. Docker's explanation for its image:
-
-> pip vendors only a stripped pkg_resources tree derived from setuptools 70.3.0 and does not ship
-> setuptools/package_index.py where this path-traversal flaw lives.
-
-It is in Docker's [published statements for Python](https://github.com/docker-hardened-images/advisories/blob/ac44032aa9384ede490da954579d2a8033fb906d/vex/python/dhi-python.vex.json)
-(search for `setuptools@70.3.0`). Docker Scout applies them to images built on Docker's when they are
-[published with provenance and an SBOM](https://docs.docker.com/dhi/how-to/scan/#build-child-images-with-provenance-attestations),
-as Babelcue's are.
+False alarms are left out if Docker has said so for the
+[base image](https://hub.docker.com/hardened-images/catalog/dhi/python), or if a file in [`.vex`](.vex)
+says why. There is one such file, for `setuptools` 70.3.0: `pip` bundles a single module of it, without
+the vulnerable code. Other scanners may still report it, along with CVE-2025-47273 and CVE-2026-59890,
+which are false alarms for the same reason.
 
 ## Develop
 
