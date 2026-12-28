@@ -19,8 +19,9 @@ from sqlalchemy import text
 
 from app.config import get_settings
 from app.main import create_app
+from tests.media import Sub, srt
 from tests.test_api import data  # noqa: F401
-from tests.test_scan import SCAN, drain
+from tests.test_scan import SCAN, drain, scan
 
 pytestmark = pytest.mark.browser
 
@@ -146,6 +147,80 @@ def test_scan_from_the_button(page, library, make_worker):
     expect(next_scan).to_have_count(0)
     page.get_by_role("button", name="Continue").click()
     expect(next_scan).to_be_visible()
+
+
+def test_changes(page, library, make_worker):
+    library.video("Alpha (2001).mkv")
+    library.video("Beta (2002) 720p.mkv", subs=[Sub()])
+    gone = library.video("Gamma (2003).mkv")
+    worker = make_worker()
+    page.goto("/history")
+    expect(page.get_by_text("Nothing yet.")).to_be_visible()
+    scan(worker)
+    drain(worker)
+    library.text("Alpha (2001).en.forced.srt", srt(4))
+    (library.root / "Beta (2002) 720p.mkv").unlink()
+    library.video("Beta (2002) 1080p.mkv")
+    gone.unlink()
+    library.video("Delta (2004).mkv")
+    scan(worker)
+    page.goto("/")
+    page.get_by_role("link", name="2 new, 1 changed, 2 gone in the last scan").click()
+    row = page.get_by_role("row", name=re.compile("^Alpha"))
+    expect(row).to_contain_text("Checking…")
+    drain(worker)
+    page.reload()
+    expect(page.get_by_text("1 new, 1 changed, 1 replaced, 1 gone")).to_be_visible()
+    expect(row).to_contain_text("Subtitle file added")
+    expect(row).to_contain_text(re.compile("Missing.*OK"))
+    expect(page.get_by_role("row", name=re.compile("^Gamma"))).to_contain_text("Was Missing")
+    expect(page.get_by_text("3 files found")).to_be_visible()
+    if shots := os.environ.get("SHOTS"):
+        for scheme in ("light", "dark"):
+            page.emulate_media(color_scheme=scheme)
+            for width in (1100, 375):
+                page.set_viewport_size({"width": width, "height": 800})
+                page.screenshot(path=f"{shots}/c-{scheme}-{width}.png", full_page=True)
+    for width in (320, 640):
+        assert_header_fits(page, width)
+    page.set_viewport_size({"width": 1100, "height": 800})
+    page.get_by_role("button", name="Needs attention").click()
+    expect(page.locator("tbody tr")).to_have_count(2)
+    page.get_by_role("link", name="Beta (2002)").click()
+    changes = page.locator("section", has=page.get_by_role(
+        "heading", name="History"))
+    # The change and the read that followed it, newest first.
+    expect(changes.locator("li")).to_contain_text(["Read tracks: done", "Replaced"])
+    expect(changes).to_contain_text("Before: Beta (2002) 720p.mkv")
+    if shots:
+        page.screenshot(path=f"{shots}/c-file.png", full_page=True)
+    changes.get_by_role("link").click()
+    expect(changes).to_contain_text("Now: Beta (2002) 1080p.mkv")
+
+
+def test_history_of_a_big_scan(page, library, make_worker):
+    library.text("First (2001).mkv", "x")
+    worker = make_worker()
+    scan(worker)
+    for n in range(1, 13):
+        library.text(f"Movie {n:02} (2001).mkv", "x")
+        library.text(f"Show/Show S01E{n:02}.mkv", "x")
+    scan(worker)
+    drain(worker)
+    page.goto("/history")
+    expect(page.get_by_role("heading", name=re.compile("^Scan of"))).to_have_count(2)
+    page.get_by_role("link", name="Show all 24 files of this scan").click()
+    rows = page.locator("tbody tr")
+    expect(rows).to_have_count(13)
+    show = page.get_by_role("button", name="Show, 12 episodes")
+    expect(rows.first).to_contain_text("12 Error")
+    show.click()
+    expect(rows).to_have_count(25)
+    expect(rows.nth(1)).to_contain_text("Show S01E01")
+    page.set_viewport_size({"width": 320, "height": 900})
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+    page.get_by_role("link", name="All scans").click()
+    expect(page.get_by_role("heading", name="History")).to_be_visible()
 
 
 @pytest.mark.usefixtures("data")

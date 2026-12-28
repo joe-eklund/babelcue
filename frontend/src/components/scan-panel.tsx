@@ -44,8 +44,14 @@ export function ScanPanel() {
             {checking
               ? `${number(scan.counted)} of ${number(scan.counted + counting)} files counted`
               : `${number(overview.files - overview.pending)} of ${number(overview.files)} files read`}
-            {last && !walking && !checking && last.finished_at &&
-              ` · ${number(last.files_new)} new, ${number(last.files_changed)} changed, ${number(last.files_missing)} gone in the last scan`}
+            {last && !walking && !checking && last.finished_at && (
+              <>
+                {' · '}
+                <Link to="/history" className="underline underline-offset-4">
+                  {`${number(last.files_new)} new, ${number(last.files_changed)} changed, ${number(last.files_missing)} gone in the last scan`}
+                </Link>
+              </>
+            )}
             {walking && last?.state === 'running' && ` · ${number(last.files_seen)} files seen so far`}
             {scan.seconds_left !== null && ` · ${timeLeft(scan.seconds_left)}`}
             {counting > 0 && !checking && ` · ${number(counting)} waiting for a subtitle count`}
@@ -90,7 +96,10 @@ export function ScanPanel() {
       {scan.reading && <Reading file={scan.reading} short />}
       {scan.giving_way && <GivingWay />}
       {probing + counting > 0 && (
-        <p className="text-sm"><Link to="/queue" className="underline underline-offset-4">See the queue</Link></p>
+        <p className="flex gap-4 text-sm">
+          <Link to="/queue" className="underline underline-offset-4">See the queue</Link>
+          {(walking || checking) && <Link to="/history" className="underline underline-offset-4">See the history</Link>}
+        </p>
       )}
       {!alive && (
         <p role="alert" className="text-sm text-destructive">

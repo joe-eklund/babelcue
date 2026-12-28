@@ -96,6 +96,7 @@ export interface FileDetail {
     byte_count: number | null; stats_source: string
   }[]
   overrides: Override[]
+  changes: Change[]
   history: {
     id: number; type: string; state: string; queued_reason: string | null; error: string | null
     created_at: string; finished_at: string | null
@@ -120,6 +121,34 @@ export interface Queue {
   running: QueuedFile[]
   waiting: QueuedFile[]
   total: number
+}
+
+/** What a scan found out about one file, or about a library that it saw for the first time. */
+export interface Change {
+  id: number; run_id: number; found_at: string
+  kind: 'new' | 'changed' | 'gone' | 'returned' | 'replaced' | 'library'
+  file_id: number | null; path: string | null; name: string | null; year: number | null
+  season: number | null; episode: number | null
+  old_file_id: number | null; old_path: string | null
+  old_size: number | null; size: number | null; video_changed: boolean
+  subtitles: 'added' | 'removed' | 'changed' | null
+  before: Status | null; after: Status | null; checking: boolean
+  root: string | null; files: number | null
+}
+
+/** Several episodes of one series with the same kind of change. */
+export interface ChangedSeries {
+  id: number; kind: Change['kind']; title_id: number; name: string; year: number | null
+  episodes: number; statuses: Partial<Record<Status, number>>; checking: number
+}
+
+export interface ScanChanges {
+  run_id: number
+  found_at: string
+  counts: Partial<Record<Change['kind'], number>>
+  rows: (Change | ChangedSeries)[]
+  total: number // rows
+  files: number
 }
 
 export interface ScanStatus {
@@ -198,6 +227,12 @@ export const useTitles = (query: string) => useGet<TitlePage>(`/api/titles?${que
 export const useFacets = (query: string) => useGet<Facets>(`/api/facets?${query}`)
 export const useQueue = (page: number, size: number) =>
   useGet<Queue>(`/api/queue?page=${page}&page_size=${size}`)
+export const useChanges = (attention: boolean, page: number, size: number) =>
+  useGet<{ total: number; scans: ScanChanges[] }>(`/api/changes?attention=${attention}&page=${page}&page_size=${size}`)
+export const useScanChanges = (run: string, attention: boolean, page: number, size: number) =>
+  useGet<ScanChanges>(`/api/changes/${run}?attention=${attention}&page=${page}&page_size=${size}`)
+export const useChangedEpisodes = (run: number, series: ChangedSeries, attention: boolean) =>
+  useGet<Change[]>(`/api/changes/${run}/episodes?title_id=${series.title_id}&kind=${series.kind}&attention=${attention}`)
 export const useSettings = () => useGet<Record<string, unknown>>('/api/settings')
 
 export function useTitleFiles(id: number, query: string) {
