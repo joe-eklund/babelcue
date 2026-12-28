@@ -1,0 +1,38 @@
+{
+  "@context": "https://openvex.dev/ns/v0.2.0",
+  "@id": "https://github.com/joe-eklund/babelcue/vex/setuptools",
+  "author": "Babelcue maintainers",
+  "timestamp": "2026-12-28T00:00:00Z",
+  "version": 1,
+  "statements": [
+    {
+      "vulnerability": {
+        "name": "GHSA-xmj3-9gf7-h52w"
+      },
+      "products": [
+        {
+          "@id": "pkg:docker/joeeklund/babelcue",
+          "subcomponents": [
+            {
+              "@id": "pkg:pypi/setuptools@70.3.0"
+            }
+          ]
+        },
+        {
+          "@id": "pkg:oci/babelcue?repository_url=docker.io/joeeklund/babelcue",
+          "subcomponents": [
+            {
+              "@id": "pkg:pypi/setuptools@70.3.0"
+            }
+          ]
+        },
+        {
+          "@id": "pkg:pypi/setuptools@70.3.0"
+        }
+      ],
+      "status": "not_affected",
+      "justification": "vulnerable_code_not_present",
+      "impact_statement": "pip bundles only the pkg_resources module of setuptools 70.3.0. The vulnerable file, setuptools/wheel.py, is not in the image."
+    }
+  ]
+}
