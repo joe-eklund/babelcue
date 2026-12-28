@@ -136,10 +136,19 @@ export interface Change {
   root: string | null; files: number | null
 }
 
-export interface Changes {
-  total: number
-  items: Change[]
-  runs: Record<number, Partial<Record<Change['kind'], number>>>
+/** Several episodes of one series with the same kind of change. */
+export interface ChangedSeries {
+  id: number; kind: Change['kind']; title_id: number; name: string; year: number | null
+  episodes: number; statuses: Partial<Record<Status, number>>; checking: number
+}
+
+export interface ScanChanges {
+  run_id: number
+  found_at: string
+  counts: Partial<Record<Change['kind'], number>>
+  rows: (Change | ChangedSeries)[]
+  total: number // rows
+  files: number
 }
 
 export interface ScanStatus {
@@ -219,7 +228,11 @@ export const useFacets = (query: string) => useGet<Facets>(`/api/facets?${query}
 export const useQueue = (page: number, size: number) =>
   useGet<Queue>(`/api/queue?page=${page}&page_size=${size}`)
 export const useChanges = (attention: boolean, page: number, size: number) =>
-  useGet<Changes>(`/api/changes?attention=${attention}&page=${page}&page_size=${size}`)
+  useGet<{ total: number; scans: ScanChanges[] }>(`/api/changes?attention=${attention}&page=${page}&page_size=${size}`)
+export const useScanChanges = (run: string, attention: boolean, page: number, size: number) =>
+  useGet<ScanChanges>(`/api/changes/${run}?attention=${attention}&page=${page}&page_size=${size}`)
+export const useChangedEpisodes = (run: number, series: ChangedSeries, attention: boolean) =>
+  useGet<Change[]>(`/api/changes/${run}/episodes?title_id=${series.title_id}&kind=${series.kind}&attention=${attention}`)
 export const useSettings = () => useGet<Record<string, unknown>>('/api/settings')
 
 export function useTitleFiles(id: number, query: string) {

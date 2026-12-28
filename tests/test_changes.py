@@ -10,7 +10,15 @@ from tests.test_scan import drain, scan
 
 
 def changes(client, **params):
-    return client.get("/api/changes", params=params).json()
+    """All rows, as if nothing were grouped or cut off."""
+    reply = client.get("/api/changes", params=params).json()
+    items = []
+    for found in reply["scans"]:
+        for row in found["rows"]:
+            items += client.get(f"/api/changes/{found['run_id']}/episodes", params=params | {
+                "title_id": row["title_id"], "kind": row["kind"],
+            }).json() if "episodes" in row else [row]
+    return {"items": items, "scans": reply["scans"], "total": reply["total"]}
 
 
 def brief(client, **params):
@@ -52,9 +60,11 @@ def test_changes_of_each_kind(client, library, make_worker):
         ("C (2001).mkv", "gone", "MISSING", None),
         ("D (2001).mkv", "new", None, "MISSING"),
     ]
-    reply = changes(client, page_size=2, page=2)
-    assert (len(reply["items"]), reply["total"]) == (2, 5)
-    assert list(reply["runs"].values()) == [{"new": 1, "changed": 2, "gone": 1}]
+    reply = changes(client)
+    assert [s["counts"] for s in reply["scans"]] == [
+        {"new": 1, "changed": 2, "gone": 1}, {"library": 1}]
+    second = changes(client, page_size=1, page=2)
+    assert (second["total"], second["scans"]) == (2, reply["scans"][1:])
     assert {n for n, *_ in brief(client, attention=True)} == {"B (2001).mkv", "D (2001).mkv"}
 
     # A later change does not rewrite what the earlier one led to.
@@ -99,6 +109,35 @@ def test_replaced_files(client, library, make_worker):
     assert a["old_size"] != a["size"]
     for file_id in (a["file_id"], a["old_file_id"]):  # on the pages of both
         assert client.get(f"/api/files/{file_id}").json()["changes"][0]["id"] == a["id"]
+
+
+def test_a_big_scan_is_short(client, library, make_worker):
+    library.text("First (2001).mkv", "x")
+    worker = make_worker()
+    scan(worker)
+    for n in range(1, 13):
+        library.text(f"Movie {n:02} (2001).mkv", "x")
+        library.text(f"Show/Show S01E{n:02}.mkv", "x")
+    library.text("Other/Other S01E01.mkv", "x")
+    scan(worker)
+    [newest, first] = client.get("/api/changes").json()["scans"]
+    assert (len(newest["rows"]), newest["total"], newest["files"]) == (10, 14, 25)
+    assert first["rows"][0]["kind"] == "library"
+
+    url = f"/api/changes/{newest['run_id']}"
+    rows = client.get(url).json()["rows"]
+    assert len(rows) == 14
+    [show] = [r for r in rows if "episodes" in r]  # one episode is shown as itself
+    assert (show["name"], show["episodes"], show["checking"]) == ("Show", 12, 12)
+    assert client.get(url, params={"page_size": 5, "page": 3}).json()["rows"] == rows[10:]
+    drain(worker)
+    [show] = [r for r in client.get(url, params={"attention": True}).json()["rows"]
+              if "episodes" in r]
+    assert (show["statuses"], show["checking"]) == ({"ERROR": 12}, 0)
+    episodes = client.get(f"{url}/episodes", params={
+        "title_id": show["title_id"], "kind": "new", "attention": True}).json()
+    assert [e["episode"] for e in episodes] == list(range(1, 13))
+    assert client.get("/api/changes/999").status_code == 404
 
 
 @pytest.mark.parametrize(("days", "left"), [(89, 2), (91, 1)])

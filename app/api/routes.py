@@ -303,9 +303,27 @@ def list_changes(
     s: Db,
     attention: bool = False,
     page: Annotated[int, Query(ge=1, le=100_000)] = 1,
+    page_size: Annotated[int, Query(ge=1, le=50)] = 10,
+):
+    return changes.list_scans(s, attention, page, page_size)
+
+
+@router.get("/changes/{run_id}")
+def scan_changes(
+    run_id: int, s: Db,
+    attention: bool = False,
+    page: Annotated[int, Query(ge=1, le=100_000)] = 1,
     page_size: Annotated[int, Query(ge=1, le=200)] = 50,
 ):
-    return changes.list_changes(s, attention, page, page_size)
+    found = changes.one_scan(s, run_id, attention, page, page_size)
+    if found is None:
+        raise HTTPException(404, "No such scan")
+    return found
+
+
+@router.get("/changes/{run_id}/episodes")
+def changed_episodes(run_id: int, title_id: int, kind: str, s: Db, attention: bool = False):
+    return changes.episodes(s, run_id, title_id, kind, attention)
 
 
 def _counted(s: Session) -> int:

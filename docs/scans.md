@@ -74,7 +74,8 @@ Links to other folders (symbolic links) are not followed.
 - **Status:** before and after the change. **Needs attention** shows only the files that need something now.
 
 If a movie or episode gets a file with another name, as with many upgrades, it is listed once as replaced.
-The first scan of a library is one line with the number of files. Changes are kept for 90 days.
+Changed episodes of one series share a line that you can open. The first scan of a library is one line
+with the number of files. Changes are kept for 90 days.
 
 ## 2. Read the tracks
 
