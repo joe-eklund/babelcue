@@ -262,6 +262,31 @@ def test_subtitle_with_a_different_name(page, library, make_worker):
 
 
 @pytest.mark.usefixtures("data")
+def test_scan_box_is_steady_while_looking_for_files(page, s):
+    s.execute(text("INSERT INTO scan_run (files_seen) VALUES (5)"))
+    s.execute(text("INSERT INTO job (type, state, priority) VALUES ('SCAN', 'running', 10)"))
+    s.execute(text("INSERT INTO worker_heartbeat (worker_id, hostname) VALUES ('w', 'h')"))
+    s.commit()
+    page.goto("/")
+    box = page.get_by_role("region", name="Scan")
+    expect(box.get_by_role("heading", name="Looking for files")).to_be_visible()
+    heights = []
+    for state in ("queued", "done", "queued"):  # a file is found, read, and the next one found
+        s.execute(text("DELETE FROM job WHERE type = 'PROBE'"))
+        s.execute(text("INSERT INTO job (type, state, priority, file_id) "
+                       "VALUES ('PROBE', :state, 50, 1)"), {"state": state})
+        s.commit()
+        with page.expect_response(lambda r: r.url.endswith("/api/scan")):
+            pass
+        page.wait_for_timeout(200)
+        expect(box.get_by_role("link", name="See the queue")).to_be_visible()
+        expect(box.get_by_role("link", name="See the history")).to_be_visible()
+        expect(box.get_by_role("progressbar", name="Scan running")).to_be_visible()
+        heights.append(box.bounding_box()["height"])
+    assert len(set(heights)) == 1
+
+
+@pytest.mark.usefixtures("data")
 def test_progress_on_every_page(page, s):
     s.execute(text("""
         INSERT INTO job (type, state, priority, finished_at)

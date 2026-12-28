@@ -54,7 +54,7 @@ export function ScanPanel() {
             )}
             {walking && last?.state === 'running' && ` · ${number(last.files_seen)} files seen so far`}
             {scan.seconds_left !== null && ` · ${timeLeft(scan.seconds_left)}`}
-            {counting > 0 && !checking && ` · ${number(counting)} waiting for a subtitle count`}
+            {counting > 0 && !checking && !walking && ` · ${number(counting)} waiting for a subtitle count`}
           </p>
           {next && !paused && <p className="text-sm text-muted-foreground tabular-nums">{next}</p>}
           {paused && (
@@ -91,14 +91,16 @@ export function ScanPanel() {
           </Button>
         </div>
       </div>
-      {walking && !probing && !paused ? <Bar value={null} label="Scan running" /> : probing > 0 && <Bar value={done} label="Files read" />}
+      {/* While looking for files, the ones it finds are read at once, so the queue is empty every other
+          moment. What is shown must not depend on that, or it would come and go. */}
+      {walking && !paused ? <Bar value={null} label="Scan running" /> : probing > 0 && <Bar value={done} label="Files read" />}
       {checking && <Bar value={(scan.counted / (scan.counted + counting)) * 100} label="Files counted" />}
       {scan.reading && <Reading file={scan.reading} short />}
       {scan.giving_way && <GivingWay />}
-      {probing + counting > 0 && (
+      {(walking || probing + counting > 0) && (
         <p className="flex gap-4 text-sm">
           <Link to="/queue" className="underline underline-offset-4">See the queue</Link>
-          {(walking || checking) && <Link to="/history" className="underline underline-offset-4">See the history</Link>}
+          <Link to="/history" className="underline underline-offset-4">See the history</Link>
         </p>
       )}
       {!alive && (
