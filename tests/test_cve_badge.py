@@ -1,8 +1,9 @@
 from datetime import datetime
+from pathlib import Path
 
 import pytest
 
-from scripts.cve_badge import badge, page, rules
+from scripts.cve_badge import badge, exceptions, page, rules
 
 
 def report(*severities, **changes):
@@ -45,3 +46,11 @@ def test_page():
     assert "**none**" in text() and "| Severity" not in text()
     hostile = text("LOW", shortDescription={"text": "x | [a](http://b) <img>\n# c"}).splitlines()
     assert hostile[6].count("|") == 6 and "[a]" not in hostile[6] and "<img" not in hostile[6]
+
+
+def test_page_says_what_was_left_out():
+    excepted = exceptions(Path(".vex"))
+    text = page([], "a/b:edge", "https://run", datetime(2026, 1, 2), excepted)
+    assert "**none**" in text
+    assert ("- [GHSA-xmj3-9gf7-h52w](https://scout.docker.com/v/GHSA-xmj3-9gf7-h52w) in "
+            "pypi/setuptools@70.3.0: pip bundles only") in text

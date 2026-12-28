@@ -12,7 +12,7 @@ on:
   workflow_dispatch:
   workflow_call: # after CI publishes an image
   pull_request:
-    paths: [.github/workflows/scan.yml, scripts/cve_badge.py]
+    paths: [.github/workflows/scan.yml, scripts/cve_badge.py, .vex/**]
 
 permissions:
   contents: read
@@ -29,7 +29,8 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       # Not docker/scout-action: its download often fails (docker/scout-action#116).
-      # The two VEX options leave out what Docker has examined and found not to be affected.
+      # The VEX options leave out what Docker, or a file in .vex, says is not a problem in the
+      # image. Remove such a file once Docker says it too, or the package is updated.
       # Docker keeps those statements at dhi.io, so without that login they are not applied.
       - run: |
           export DOCKER_CONFIG="$RUNNER_TEMP/scout/.docker"
@@ -42,7 +43,8 @@ jobs:
             --volume "$RUNNER_TEMP/scout:/home/scout" --env HOME=/home/scout \
             --volume "$PWD:/report" --env DOCKER_SCOUT_HUB_USER --env DOCKER_SCOUT_HUB_PASSWORD \
             docker/scout-cli:latest cves "registry://docker.io/$IMAGE" --platform linux/amd64 \
-            --only-vex-affected --vex-author '<.*@docker.com>' \
+            --only-vex-affected --vex-location /report/.vex \
+            --vex-author '<.*@docker.com>' --vex-author '^Babelcue maintainers$' \
             --format sarif --output /report/scout.sarif
           rm -r "$RUNNER_TEMP/scout"
         env:
@@ -51,7 +53,7 @@ jobs:
       - run: |
           mkdir "$RUNNER_TEMP/badges"
           python3 scripts/cve_badge.py scout.sarif "$IMAGE" \
-            "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" "$RUNNER_TEMP/badges"
+            "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" "$RUNNER_TEMP/badges" .vex
           tail -n +1 "$RUNNER_TEMP"/badges/*
       - uses: github/codeql-action/upload-sarif@v4
         with:

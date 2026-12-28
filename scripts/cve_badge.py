@@ -1,5 +1,5 @@
 """Turn a Docker Scout SARIF report into a shields.io badge and a page to link it to:
-cve_badge.py report.sarif image run-url folder"""
+cve_badge.py report.sarif image run-url folder [folder-with-vex-files]"""
 
 import json
 import re
@@ -42,7 +42,21 @@ def _cell(value: str) -> str:
     return value.replace("<", "&lt;").replace(">", "&gt;").strip()
 
 
-def page(found: list[dict], image: str, run_url: str, now: datetime) -> str:
+def exceptions(folder: Path) -> list[tuple[str, str, str]]:
+    """What the project itself says is not a problem: (vulnerability, packages, reason)."""
+    found = []
+    for path in sorted(folder.glob("*.json")):
+        for s in json.loads(path.read_text("utf-8"))["statements"]:
+            packages = {c["@id"] for p in s["products"] for c in p.get("subcomponents", [])}
+            found.append((s["vulnerability"]["name"], ", ".join(sorted(packages)),
+                          s["impact_statement"]))
+    return found
+
+
+def page(
+    found: list[dict], image: str, run_url: str, now: datetime,
+    excepted: list[tuple[str, str, str]] = (),
+) -> str:
     lines = [
         "# Known vulnerabilities", "",
         f"Docker Scout checked `{image}` on {now:%Y-%m-%d at %H:%M} UTC and found: "
@@ -62,6 +76,15 @@ def page(found: list[dict], image: str, run_url: str, now: datetime) -> str:
             f"| {_cell(properties.get('affected_version') or '')} "
             f"| {_cell(properties.get('fixed_version') or 'No fix yet')} |"
         )
+    if excepted:
+        lines += [
+            "", "Left out, because this project has checked that they are no problem here:", "",
+        ]
+        lines += [
+            f"- [{_cell(name)}](https://scout.docker.com/v/{_cell(name)}) in "
+            f"{_cell(packages.replace('pkg:', ''))}: {_cell(reason)}"
+            for name, packages, reason in excepted
+        ]
     lines += [
         "", "Vulnerabilities that Docker has examined in its base images and found not to be a "
         "problem there are left out. This page is replaced by every scan.", "",
@@ -70,7 +93,9 @@ def page(found: list[dict], image: str, run_url: str, now: datetime) -> str:
 
 
 if __name__ == "__main__":
-    source, image, run_url, folder = sys.argv[1:]
+    source, image, run_url, folder, *vex = sys.argv[1:]
+    excepted = [e for v in vex for e in exceptions(Path(v))]
     found = rules(json.loads(Path(source).read_text("utf-8")))
     Path(folder, "vulnerabilities.json").write_text(json.dumps(badge(found)) + "\n", "utf-8")
-    Path(folder, "README.md").write_text(page(found, image, run_url, datetime.now(UTC)), "utf-8")
+    Path(folder, "README.md").write_text(
+        page(found, image, run_url, datetime.now(UTC), excepted), "utf-8")
