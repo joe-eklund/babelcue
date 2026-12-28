@@ -10,6 +10,8 @@
 Babelcue scans a video library, finds files that lack forced subtitles, and shows them in a
 dashboard. It never changes your media: the folder is mounted read-only.
 
+Babelcue does not host, share or download subtitle files.
+
 This is Phase 1: scanning, classification and the dashboard. It does not yet analyze audio or
 write subtitle files.
 

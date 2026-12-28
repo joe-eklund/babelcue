@@ -19,6 +19,11 @@ Babelcue checks your files. Babelcue Index will know the titles. Each works with
 | **How it knows** | It reads the tracks in your files | People report what they saw |
 | **What you need** | Docker or Podman | A browser |
 
+!!! note "No subtitles to download"
+
+    Neither of them hosts or shares subtitle files. Babelcue looks at the files you have, and the Index only
+    has facts about movies and shows, such as which language is spoken and when.
+
 ## How they will work together
 
 Babelcue can see that a file has no forced subtitle, but not whether anyone speaks another language in it.
