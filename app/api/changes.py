@@ -1,5 +1,6 @@
 """What the scans found, newest scan first. Episodes of a series with the same kind of change
-are one row, and the list has only the first rows of each scan: one scan can find thousands."""
+are one row, the largest first. The list has only the first rows of each scan, because one
+scan can find thousands."""
 
 from sqlalchemy import text
 from sqlalchemy.orm import Session
@@ -50,7 +51,7 @@ def _rows(s: Session, run_id: int, attention: bool, limit: int, skip: int) -> di
         FROM scan_change c LEFT JOIN media_file f ON f.id = c.file_id
         WHERE c.run_id = :run AND {wanted}
         GROUP BY c.kind, 3, CASE WHEN f.episode IS NULL THEN c.id END
-        ORDER BY 1 LIMIT :limit OFFSET :skip
+        ORDER BY count(*) DESC, 1 LIMIT :limit OFFSET :skip
     """), params | {"run": run_id, "limit": limit, "skip": skip}).all()
     single = {r["id"]: dict(r) for r in s.execute(
         text(f"{_CHANGES} WHERE c.id = ANY(:ids)"),

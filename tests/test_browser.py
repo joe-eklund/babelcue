@@ -198,6 +198,31 @@ def test_changes(page, library, make_worker):
     expect(changes).to_contain_text("Now: Beta (2002) 1080p.mkv")
 
 
+def test_history_of_a_big_scan(page, library, make_worker):
+    library.text("First (2001).mkv", "x")
+    worker = make_worker()
+    scan(worker)
+    for n in range(1, 13):
+        library.text(f"Movie {n:02} (2001).mkv", "x")
+        library.text(f"Show/Show S01E{n:02}.mkv", "x")
+    scan(worker)
+    drain(worker)
+    page.goto("/history")
+    expect(page.get_by_role("heading", name=re.compile("^Scan of"))).to_have_count(2)
+    page.get_by_role("link", name="Show all 24 files of this scan").click()
+    rows = page.locator("tbody tr")
+    expect(rows).to_have_count(13)
+    show = page.get_by_role("button", name="Show, 12 episodes")
+    expect(rows.first).to_contain_text("12 Error")
+    show.click()
+    expect(rows).to_have_count(25)
+    expect(rows.nth(1)).to_contain_text("Show S01E01")
+    page.set_viewport_size({"width": 320, "height": 900})
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+    page.get_by_role("link", name="All scans").click()
+    expect(page.get_by_role("heading", name="History")).to_be_visible()
+
+
 @pytest.mark.usefixtures("data")
 def test_progress_on_every_page(page, s):
     s.execute(text("""

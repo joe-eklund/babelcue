@@ -127,7 +127,8 @@ def test_a_big_scan_is_short(client, library, make_worker):
     url = f"/api/changes/{newest['run_id']}"
     rows = client.get(url).json()["rows"]
     assert len(rows) == 14
-    [show] = [r for r in rows if "episodes" in r]  # one episode is shown as itself
+    show = rows[0]  # the most files first
+    assert sum("episodes" in r for r in rows) == 1  # one episode is shown as itself
     assert (show["name"], show["episodes"], show["checking"]) == ("Show", 12, 12)
     assert client.get(url, params={"page_size": 5, "page": 3}).json()["rows"] == rows[10:]
     drain(worker)
