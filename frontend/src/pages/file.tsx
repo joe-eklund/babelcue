@@ -153,7 +153,7 @@ export function FilePage() {
       </Section>
 
       {data.changes.length > 0 && (
-        <Section title="Changes found by scans">
+        <Section title="History">
           <ul className="divide-y rounded-xl border">
             {data.changes.map((c) => {
               const wasReplaced = c.old_file_id === file.id
@@ -178,7 +178,7 @@ export function FilePage() {
         </Section>
       )}
 
-      <Section title="History">
+      <Section title="Checks">
         <ul className="grid gap-1 text-sm">
           {data.history.map((j) => (
             <li key={j.id} className="break-words">

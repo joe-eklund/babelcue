@@ -47,7 +47,7 @@ export function ScanPanel() {
             {last && !walking && !checking && last.finished_at && (
               <>
                 {' · '}
-                <Link to="/changes" className="underline underline-offset-4">
+                <Link to="/history" className="underline underline-offset-4">
                   {`${number(last.files_new)} new, ${number(last.files_changed)} changed, ${number(last.files_missing)} gone in the last scan`}
                 </Link>
               </>
@@ -98,7 +98,7 @@ export function ScanPanel() {
       {probing + counting > 0 && (
         <p className="flex gap-4 text-sm">
           <Link to="/queue" className="underline underline-offset-4">See the queue</Link>
-          {(walking || checking) && <Link to="/changes" className="underline underline-offset-4">See recent changes</Link>}
+          {(walking || checking) && <Link to="/history" className="underline underline-offset-4">See the history</Link>}
         </p>
       )}
       {!alive && (

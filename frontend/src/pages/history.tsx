@@ -37,7 +37,7 @@ function File({ change: c }: { change: Change }) {
   )
 }
 
-export function ChangesPage() {
+export function HistoryPage() {
   const [params, setParams] = useSearchParams()
   const page = Math.max(1, Math.floor(Number(params.get('page'))) || 1)
   const attention = params.get('view') === 'attention'
@@ -53,7 +53,7 @@ export function ChangesPage() {
     <div className="grid gap-8 *:min-w-0">
       <header className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-semibold">Changes</h1>
+          <h1 className="text-2xl font-semibold">History</h1>
           <p className="mt-1 text-sm text-muted-foreground">What the scans of the last 90 days found.</p>
         </div>
         <div role="group" aria-label="Show" className="flex gap-2">

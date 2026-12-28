@@ -154,7 +154,7 @@ def test_changes(page, library, make_worker):
     library.video("Beta (2002) 720p.mkv", subs=[Sub()])
     gone = library.video("Gamma (2003).mkv")
     worker = make_worker()
-    page.goto("/changes")
+    page.goto("/history")
     expect(page.get_by_text("Nothing yet.")).to_be_visible()
     scan(worker)
     drain(worker)
@@ -188,7 +188,7 @@ def test_changes(page, library, make_worker):
     expect(page.locator("tbody tr")).to_have_count(2)
     page.get_by_role("link", name="Beta (2002)").click()
     changes = page.locator("section", has=page.get_by_role(
-        "heading", name="Changes found by scans"))
+        "heading", name="History"))
     expect(changes).to_contain_text("Before: Beta (2002) 720p.mkv")
     if shots:
         page.screenshot(path=f"{shots}/c-file.png", full_page=True)

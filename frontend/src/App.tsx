@@ -7,15 +7,15 @@ import { ScanStatus } from '@/components/scan-status'
 import { ThemeMenu } from '@/components/theme-menu'
 import { useRefreshOnScanChange } from '@/lib/api'
 import { cn } from '@/lib/utils'
-import { ChangesPage } from '@/pages/changes'
 import { FilePage } from '@/pages/file'
+import { HistoryPage } from '@/pages/history'
 import { OverviewPage } from '@/pages/overview'
 import { QueuePage } from '@/pages/queue'
 import { SettingsPage } from '@/pages/settings'
 import { TitlesPage } from '@/pages/titles'
 
 const client = new QueryClient({ defaultOptions: { queries: { retry: 1, staleTime: 1000 } } })
-const PAGES = [['/', 'Overview'], ['/titles', 'Titles'], ['/changes', 'Changes'], ['/settings', 'Settings']]
+const PAGES = [['/', 'Overview'], ['/titles', 'Titles'], ['/history', 'History'], ['/settings', 'Settings']]
 
 function Layout() {
   useRefreshOnScanChange()
@@ -29,7 +29,7 @@ function Layout() {
               key={to} to={to} end={to === '/'}
               className={cn(
                 'text-muted-foreground hover:text-foreground aria-[current=page]:font-medium aria-[current=page]:text-foreground',
-                to === '/changes' && 'max-sm:hidden', // no room; the overview links to it
+                to === '/history' && 'max-sm:hidden', // no room; the overview links to it
               )}
             >
               {name}
@@ -52,7 +52,7 @@ export default function App() {
             <Route index element={<OverviewPage />} />
             <Route path="titles" element={<TitlesPage />} />
             <Route path="files/:id" element={<FilePage />} />
-            <Route path="changes" element={<ChangesPage />} />
+            <Route path="history" element={<HistoryPage />} />
             <Route path="queue" element={<QueuePage />} />
             <Route path="settings" element={<SettingsPage />} />
             <Route path="*" element={<p>This page does not exist. <Link to="/" className="underline">Go to the overview</Link></p>} />

@@ -1,4 +1,4 @@
-"""What scans found, as listed on the Changes page."""
+"""What scans found, as listed on the History page."""
 
 import os
 

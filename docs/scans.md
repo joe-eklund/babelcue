@@ -67,7 +67,7 @@ Links to other folders (symbolic links) are not followed.
 
 ### See what changed
 
-**Changes** lists what each scan found, newest first. On a phone, open it from the scan box on the overview.
+**History** lists what each scan found, newest first. On a phone, open it from the scan box on the overview.
 
 - **What happened:** the file is new, changed, replaced, gone or back again. For a changed file, it also says
   whether the video or a subtitle file next to it is different.
