@@ -2,6 +2,7 @@ import { Link, useParams } from 'react-router'
 import { ChangeStatus } from '@/components/change-status'
 import { Decide } from '@/components/decide'
 import { Failure, StatusLabel } from '@/components/status'
+import { SubtitleNotes } from '@/components/subtitle-notes'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
@@ -178,12 +179,14 @@ export function FilePage() {
                   {t.is_forced && <Badge>Forced</Badge>}
                   {t.is_default && <Badge variant="secondary">Default</Badge>}
                   {t.source === 'external' && <Badge variant="outline">Sidecar</Badge>}
+                  {t.other_name && <Badge variant="outline">Different name</Badge>}
                   {t.id === found?.matched_track_id && <Badge variant="outline">Decisive</Badge>}
                 </TableCell>
               </TableRow>
             ))}
           </Tracks>
         )}
+        <SubtitleNotes file={file} subtitles={data.subtitles} />
       </Section>
 
       <Section title="Audio">

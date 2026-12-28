@@ -676,3 +676,32 @@ def test_giving_way_is_shown(s, client, library, make_worker, monkeypatch, no_in
     s.execute(text("UPDATE worker_heartbeat SET gave_way_at = now()"))
     s.commit()
     assert shown() is False  # nothing is being counted any more
+
+
+def test_subtitle_left_over_from_an_older_version(s, client, library, make_worker):
+    old = library.video("Movie (2010)/Movie (2010) 720p.mkv")
+    library.text("Movie (2010)/Movie (2010) 720p.en.forced.srt", srt(5))
+    library.video("Two (2011)/Two (2011) 4K.mkv")
+    library.video("Two (2011)/Two (2011) 1080p.mkv")
+    library.text("Two (2011)/en.srt", srt(5))
+    worker = make_worker()
+    scan(worker)
+    drain(worker)
+    assert client.get("/api/titles", params={"view": "all", "other_name": True}).json()[
+        "total"] == 0
+
+    old.rename(old.with_name("Movie (2010) 1080p.mkv"))
+    scan(worker)
+    drain(worker)
+    scan(worker)
+    assert drain(worker) == 0  # the scan and the read agree on what belongs to a video
+    assert statuses(s) == {"Movie (2010) 1080p.mkv": "OK_TAGGED", "Two (2011) 4K.mkv": "MISSING",
+                           "Two (2011) 1080p.mkv": "MISSING"}
+    [title] = client.get("/api/titles", params={"view": "all", "other_name": True}).json()["items"]
+    assert title["name"] == "Movie"
+    file = client.get(f"/api/files/{title['single_file_id']}").json()
+    assert [t["other_name"] for t in file["subtitles"]] == [True]
+    assert "different name" in file["classification"]["reasons"][-1]
+    two = s.scalar(select(MediaFile).where(MediaFile.path.contains("4K")))
+    assert two.unclear_subtitles == ["en.srt"]
+    check_rollups(s)

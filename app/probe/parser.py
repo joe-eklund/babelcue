@@ -33,6 +33,7 @@ class SubtitleInfo:
     byte_count: int | None = None
     duration: float | None = None
     stats_source: str = "none"
+    other_name: bool = False  # than the video; external only
 
 
 @dataclass
@@ -41,6 +42,7 @@ class ProbeResult:
     duration: float | None
     audio: list[AudioInfo] = field(default_factory=list)
     subtitles: list[SubtitleInfo] = field(default_factory=list)
+    unclear_subtitles: list[str] = field(default_factory=list)  # may be for another video
 
 
 def _clean(value) -> str | None:

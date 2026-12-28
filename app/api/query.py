@@ -43,6 +43,7 @@ class Filters:
     container: Annotated[list[str] | None, Query()] = None
     format: Annotated[list[str] | None, Query()] = None
     has_pgs: bool | None = None
+    other_name: bool = False  # only files with a subtitle that has another name
 
     @property
     def wanted_statuses(self) -> list[str] | None:
@@ -85,6 +86,8 @@ class Filters:
                 found.append(condition)
         if self.has_pgs is not None:
             found.append("f.has_pgs = :has_pgs")
+        if self.other_name:
+            found.append("f.other_name")
         return found
 
     def _text_match(self) -> str:
@@ -121,6 +124,8 @@ class Filters:
         elif self.has_pgs is False:
             # Some file without PGS: exact for one file, checked below for more.
             found["has_pgs"] = "(NOT r.has_pgs OR r.file_count > 1)"
+        if self.other_name:
+            found["other_name"] = "r.other_name"
         return found
 
     def title_where(self) -> str:

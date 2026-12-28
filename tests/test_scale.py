@@ -27,6 +27,7 @@ REQUESTS = {
     "sort by attention": ("/api/titles", {"sort": "attention", "desc": True}),
     "combined filters": ("/api/titles", {"language": "en", "has_pgs": True, "container": "mkv"}),
     "without PGS": ("/api/titles", {"view": "all", "has_pgs": False}),
+    "different name": ("/api/titles", {"view": "all", "other_name": True}),
     "search word": ("/api/titles", {"q": "number 1234"}),
     "search two letters": ("/api/titles", {"q": "mo"}),
     "search nothing": ("/api/titles", {"q": "zzzzqq"}),

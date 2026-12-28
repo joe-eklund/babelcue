@@ -223,6 +223,44 @@ def test_history_of_a_big_scan(page, library, make_worker):
     expect(page.get_by_role("heading", name="History")).to_be_visible()
 
 
+def test_subtitle_with_a_different_name(page, library, make_worker):
+    library.video("Good (2009)/Good (2009) 1080p.mkv")
+    library.text("Good (2009)/Good (2009) 720p.en.forced.srt", srt(5))
+    library.video("Movie (2010)/Movie (2010) 1080p.mkv")
+    late = "\n".join(f"{n}\n00:0{n}:00,000 --> 00:0{n}:01,000\nLine\n" for n in range(1, 5))
+    library.text("Movie (2010)/Movie (2010) 720p.en.forced.srt", late)
+    for name in ("4K", "1080p"):
+        library.video(f"Two (2011)/Two (2011) {name}.mkv")
+    library.text("Two (2011)/en.srt", srt(5))
+    library.video("Plain (2012)/Plain (2012).mkv")
+    worker = make_worker()
+    scan(worker)
+    drain(worker)
+    page.goto("/titles")
+    chip = page.get_by_role("button", name="Subtitle with a different name")
+    chip.click()
+    expect(titles(page)).to_have_text(["Good (2009)", "Movie (2010)"])
+    page.get_by_role("link", name="Good (2009)").click()
+    expect(page.get_by_text("Good (2009) 1080p.en.forced.srt", exact=True)).to_be_visible()
+    page.go_back()
+    page.get_by_role("link", name="Movie (2010)").click()
+    expect(page.get_by_text("Check that Movie (2010) 720p.en.forced.srt fits")).to_be_visible()
+    expect(page.get_by_text("rename it to")).to_have_count(0)
+    late_lines = page.get_by_text("It has lines at 0:03:01, but the video ends at 0:00:0")
+    expect(late_lines).to_be_visible()
+    if shots := os.environ.get("SHOTS"):
+        for width in (1100, 375):
+            page.set_viewport_size({"width": width, "height": 900})
+            page.screenshot(path=f"{shots}/n-{width}.png", full_page=True)
+    page.set_viewport_size({"width": 320, "height": 900})
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+    page.go_back()
+    chip.click()
+    page.get_by_role("button", name="Two (2011)").click()
+    page.get_by_role("link", name=re.compile("4K")).click()
+    expect(page.get_by_text("en.srt is not counted")).to_be_visible()
+
+
 @pytest.mark.usefixtures("data")
 def test_progress_on_every_page(page, s):
     s.execute(text("""

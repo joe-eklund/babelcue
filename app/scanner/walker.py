@@ -62,17 +62,17 @@ class Walk:
                         subtitles[entry.name] = entry
                 except OSError:
                     self.unreadable.append(entry.path)
-            yield from self._files(videos, subtitles)
+            yield from self._files(videos, subtitles, folder != self.root)
             stack.extend(reversed(folders))
 
-    def _files(self, videos: dict, subtitles: dict) -> Iterator[Found]:
-        matched = sidecars.match(videos, subtitles)
+    def _files(self, videos: dict, subtitles: dict, own_folder: bool) -> Iterator[Found]:
+        matched = sidecars.match(videos, subtitles, own_folder)
         for name, entry in videos.items():
             try:
                 info = entry.stat()
                 sig = sidecars.signature(
                     sidecars.Sidecar(subtitles[s].path, st.st_size, st.st_mtime_ns)
-                    for s in matched.get(name, [])
+                    for s in matched.of(name)
                     if (st := subtitles[s].stat())
                 )
             except OSError:
@@ -86,9 +86,10 @@ class Walk:
 
 
 def sidecars_of(
-    video_path: str, extensions: frozenset[str], is_ignored: Callable[[str], bool],
-) -> tuple[list[str], str]:
-    """Current sidecar paths of one video, with their signature."""
+    video_path: str, root: str, extensions: frozenset[str], is_ignored: Callable[[str], bool],
+) -> tuple[list[str], list[str], str]:
+    """Paths of the sidecars of one video, names of those that may be for another one, and
+    the signature of both."""
     folder = os.path.dirname(video_path)
     videos, subtitles = [], {}
     with os.scandir(folder) as entries:
@@ -102,11 +103,11 @@ def sidecars_of(
                 videos.append(entry.name)
             elif ext in sidecars.FORMATS:
                 subtitles[entry.name] = entry
-        names = sorted(
-            sidecars.match(videos, subtitles).get(os.path.basename(video_path), [])
-        )
+        matched = sidecars.match(videos, subtitles, folder != root)
+        video = os.path.basename(video_path)
         found = []
-        for name in names:
+        for name in matched.of(video):
             info = subtitles[name].stat()
             found.append(sidecars.Sidecar(subtitles[name].path, info.st_size, info.st_mtime_ns))
-    return [s.path for s in found], sidecars.signature(found)
+    sure = sorted(subtitles[n].path for n in matched.sure.get(video, []))
+    return sure, sorted(matched.unclear.get(video, [])), sidecars.signature(found)

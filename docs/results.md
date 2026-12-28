@@ -139,13 +139,29 @@ ones. Rescans never undo them, but you can.
 
 ## Subtitle files next to a video
 
-They count if they have the same name as the video and a language code. Add `forced` for a forced one:
+Give them the same name as the video, and a language code. Add `forced` for a forced one:
 
 ``` { .text title="Next to each other" }
 Movie (2010).mkv
 Movie (2010).en.srt
 Movie (2010).en.forced.srt
 ```
+
+### Subtitles with a different name
+
+After an upgrade, the subtitle of the old version often stays behind. Babelcue still counts it if it is clear
+which video it is for:
+
+- the video is the only one in its folder, or
+- it is the only one in the folder for the same movie and year, or for the same episode.
+
+The page of the file then asks you to check that it fits, and says what to rename it to. It also tells you if
+a subtitle has lines after the end of the video, because it is then probably for another version.
+
+To go through all of them, choose **Subtitle with a different name** on the Titles page.
+
+If several videos could be the right one, such as two versions of a movie, the subtitle is not counted, and
+the page of each says so.
 
 !!! note "Not in subfolders"
 
