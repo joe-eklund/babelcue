@@ -143,10 +143,15 @@ A copy of a movie can have them in different ways. Babelcue Index uses the same 
 
 | In the copy | What it means | What Babelcue does |
 | --- | --- | --- |
-| :lucide-layers: **Separate track** | A track with only the lines you need | Finds it if it is marked as forced. If it is not marked, Babelcue can still recognize a text track |
-| :lucide-flag: **Within a full track** | No track of its own: the lines you need are marked as forced inside the track with all subtitles. This is common on Blu-rays | Can't see marks on single lines yet, so the file is not listed as OK |
+| :lucide-captions: **Subtitle track** | You can turn it on and off | Finds it if the track is marked as forced. If it is not marked, Babelcue can still recognize a text track |
 | :lucide-flame: **Burned into the picture** | Part of the video, so you always see them | Can't see them. Set the file to Not applicable |
 | :lucide-file-x: **Missing** | The copy does not have them | Lists the file |
+
+!!! note "Marked lines within a full track"
+
+    Some discs have no forced track of their own. Instead, the lines you need are marked as forced inside the
+    track with all subtitles. Babelcue can't see marks on single lines yet, so it doesn't list such a file as
+    OK.
 
 !!! note "Needed is about the movie, not about your copy"
 
