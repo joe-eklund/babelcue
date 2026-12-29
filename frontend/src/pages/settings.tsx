@@ -1,7 +1,31 @@
 import { DOCS } from '@/components/docs-link'
+import { GITHUB } from '@/components/github-link'
 import { Failure } from '@/components/status'
-import { useScan, useSettings } from '@/lib/api'
+import { useScan, useSettings, useVersion } from '@/lib/api'
 import { dateTime } from '@/lib/format'
+
+/** Only links: Babelcue does not ask GitHub whether there is a newer version. */
+function Version() {
+  const { data } = useVersion()
+  if (!data) return null
+  const { version, revision } = data
+  const release = /^\d/.test(version)
+  return (
+    <section className="grid gap-3">
+      <h2 className="font-medium">Version</h2>
+      <p className="text-sm">
+        {release ? version : version ? `Latest development version (${revision.slice(0, 7)})` : 'Built from source'}
+        {'. '}
+        <a
+          href={release ? `${GITHUB}/releases/tag/v${version}` : version ? `${GITHUB}/commits/${revision}` : `${GITHUB}/releases`}
+          target="_blank" rel="noreferrer" className="underline"
+        >
+          {release || !version ? 'Release notes' : 'What changed'}
+        </a>
+      </p>
+    </section>
+  )
+}
 
 export function SettingsPage() {
   const { data, error } = useSettings()
@@ -41,6 +65,7 @@ export function SettingsPage() {
           ))}
         </ul>
       </section>
+      <Version />
     </div>
   )
 }

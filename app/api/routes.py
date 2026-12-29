@@ -390,6 +390,11 @@ def scan_status(s: Db, conf: Conf):
     }
 
 
+@router.get("/version")
+def version(conf: Conf):
+    return {"version": conf.babelcue_version, "revision": conf.babelcue_revision}
+
+
 @router.get("/settings")
 def settings(conf: Conf):
     return conf.public_view()

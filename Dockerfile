@@ -32,5 +32,9 @@ COPY --from=ffmpeg /ffmpeg /ffprobe /usr/local/bin/
 COPY --from=python /srv/.venv .venv
 COPY --from=python /srv/app app
 COPY --from=frontend /build/dist static
+# Shown in the app. Empty when built from source.
+ARG VERSION=""
+ARG REVISION=""
+ENV BABELCUE_VERSION=$VERSION BABELCUE_REVISION=$REVISION
 EXPOSE 8000
 CMD ["python", "-m", "app.main"]
