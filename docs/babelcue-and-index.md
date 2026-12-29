@@ -33,19 +33,28 @@ The Index can tell. With both, the titles that really need something come first.
 <div markdown>
 **:lucide-server: Babelcue**
 
-On your server. Knows your files.
+On your server. Compares the list with your files.
 </div>
 <div class="between" markdown>
-:lucide-arrow-left-right: **Only if you turn it on**
+:lucide-download: **Only if you turn it on**
 
-Babelcue asks about titles. The Index answers which of them need forced subtitles.
+Babelcue downloads the whole list once a day. It sends nothing about your library.
 </div>
 <div markdown>
 **:lucide-globe: Babelcue Index**
 
-A website. Knows the titles.
+A website. Has one list of all titles.
 </div>
 </div>
+
+1. **Once a day, Babelcue asks if the list has changed.** If so, it downloads the new one, which is a small
+   file. You can also refresh it yourself.
+2. **It finds your titles in the list on your own server.** It uses their IMDb or TMDB numbers if it knows
+   them, and otherwise the name and year.
+3. **You see what the Index says as a hint next to your files.** A hint never changes a file's status or the
+   file itself.
+
+If the Index can't be reached, Babelcue keeps using the last list it downloaded.
 
 ## Your privacy
 
@@ -57,18 +66,19 @@ A website. Knows the titles.
 
     Babelcue does not contact the Index unless you turn it on.
 
--   :lucide-split: **Asking and sending are separate**
+-   :lucide-split: **Getting the list and sending reports are separate**
 
     ---
 
-    You can look titles up without ever sharing anything.
+    You can use the list without ever sharing anything. Sending reports is planned for later, with its own
+    setting.
 
--   :lucide-eye-off: **Lookups don't name your titles**
+-   :lucide-eye-off: **The Index doesn't learn what you have**
 
     ---
 
-    Babelcue sends the first part of a scrambled code that many titles share, gets the answers for all of
-    them, and picks out yours on your own server.
+    Everyone downloads the same list, and Babelcue compares it on your server. Like any website, the Index
+    sees the IP address that the download comes from.
 
 -   :lucide-lock: **Your videos and file names stay with you**
 
