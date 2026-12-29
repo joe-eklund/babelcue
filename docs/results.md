@@ -144,7 +144,7 @@ A copy of a movie can have them in different ways. Babelcue Index uses the same 
 | In the copy | What it means | What Babelcue does |
 | --- | --- | --- |
 | :lucide-captions: **Subtitle track** | You can turn it on and off | Finds it if the track is marked as forced. If it is not marked, Babelcue can still recognize a text track |
-| :lucide-flame: **Burned into the picture** | Part of the video, so you always see them | Can't see them. Set the file to Not applicable |
+| :lucide-flame: **Burned in** | Part of the video, so you always see them | Can't see them. Set the file to Not applicable |
 | :lucide-file-x: **Missing** | The copy does not have them | Lists the file |
 
 !!! note "Marked lines within a full track"
