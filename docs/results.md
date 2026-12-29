@@ -137,6 +137,22 @@ ones. Rescans never undo them, but you can.
 | :lucide-tag: **Set status** | Babelcue got it wrong |
 | :lucide-languages: **Set main language** | The language of the audio is missing or wrong |
 
+## Where forced subtitles can be
+
+A copy of a movie can have them in different ways. Babelcue Index uses the same words.
+
+| In the copy | What it means | What Babelcue does |
+| --- | --- | --- |
+| :lucide-layers: **Separate track** | A track with only the lines you need | Finds it if it is marked as forced. If it is not marked, Babelcue can still recognize a text track |
+| :lucide-flag: **Within a full track** | No track of its own: the lines you need are marked as forced inside the track with all subtitles. This is common on Blu-rays | Can't see marks on single lines yet, so the file is not listed as OK |
+| :lucide-flame: **Burned into the picture** | Part of the video, so you always see them | Can't see them. Set the file to Not applicable |
+| :lucide-file-x: **Missing** | The copy does not have them | Lists the file |
+
+!!! note "Needed is about the movie, not about your copy"
+
+    A movie with burned-in subtitles still needs them to be understood. Your copy just has them already, so
+    there is nothing to do.
+
 ## Subtitle files next to a video
 
 Give them the same name as the video, and a language code. Add `forced` for a forced one:
