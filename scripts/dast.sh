@@ -12,14 +12,22 @@ mode=$1 url=$2 api=$3
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 cp .zap/rules.tsv "$work" && chmod -R a+rwX "$work" # ZAP runs as another user
+docker pull -q ghcr.io/zaproxy/zaproxy:stable
 zap() { docker run --rm --network host -v "$work:/zap/wrk" ghcr.io/zaproxy/zaproxy:stable "$@" -c rules.tsv; }
 
-failed=0
+# The pages and the API at the same time: a full scan of both takes a while.
 if [ "$mode" = quick ]; then
-  zap zap-baseline.py -t "$url" -m 1 || failed=1
-  zap zap-api-scan.py -t "$url$api" -f openapi -S || failed=1
+  zap zap-baseline.py -t "$url" -m 1 > "$work/pages.txt" 2>&1 & pages=$!
+  zap zap-api-scan.py -t "$url$api" -f openapi -S > "$work/api.txt" 2>&1 & endpoints=$!
 else
-  zap zap-full-scan.py -t "$url" -m 3 || failed=1
-  zap zap-api-scan.py -t "$url$api" -f openapi || failed=1
+  zap zap-full-scan.py -t "$url" -m 3 > "$work/pages.txt" 2>&1 & pages=$!
+  zap zap-api-scan.py -t "$url$api" -f openapi > "$work/api.txt" 2>&1 & endpoints=$!
 fi
+failed=0
+wait $pages || failed=1
+wait $endpoints || failed=1
+for part in pages api; do
+  echo "== $part"
+  grep -vE '^PASS: ' "$work/$part.txt"
+done
 exit $failed
