@@ -3,7 +3,6 @@
 import base64
 import hashlib
 import logging
-import re
 from contextlib import asynccontextmanager
 from pathlib import Path
 
@@ -39,7 +38,7 @@ CSP = (
 
 def _policy(index: str) -> str:
     """Also allows the scripts written into the page itself."""
-    scripts = re.findall(r"<script>(.*?)</script>", index, re.DOTALL)
+    scripts = [part.partition("</script>")[0] for part in index.split("<script>")[1:]]
     hashes = (base64.b64encode(hashlib.sha256(text.encode()).digest()).decode() for text in scripts)
     return CSP.format(hashes="".join(f" 'sha256-{h}'" for h in hashes))
 
