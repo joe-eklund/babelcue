@@ -1,11 +1,14 @@
 """API entrypoint: python -m app.main. Serves /api, /healthz and the built frontend."""
 
+import base64
+import hashlib
 import logging
+import re
 from contextlib import asynccontextmanager
 from pathlib import Path
 
 import uvicorn
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from sqlalchemy import text
@@ -25,6 +28,21 @@ MEDIA_TYPES = {
 NO_TIME_ZONE = 'name="time-zone" content=""'  # in frontend/index.html
 
 
+# Pages load nothing from other sites, run no other scripts, and can't be shown inside another site.
+CSP = (
+    "default-src 'none'; script-src 'self'{hashes}; style-src 'self' 'unsafe-inline'; "
+    "img-src 'self' data:; font-src 'self'; connect-src 'self'; manifest-src 'self'; "
+    "form-action 'self'; base-uri 'none'; frame-ancestors 'none'"
+)
+
+
+def _policy(index: str) -> str:
+    """Also allows the scripts written into the page itself."""
+    scripts = re.findall(r"<script>(.*?)</script>", index, re.DOTALL)
+    hashes = (base64.b64encode(hashlib.sha256(text.encode()).digest()).decode() for text in scripts)
+    return CSP.format(hashes="".join(f" 'sha256-{h}'" for h in hashes))
+
+
 @asynccontextmanager
 async def lifespan(_: FastAPI):
     db.wait_for_db()
@@ -35,6 +53,19 @@ async def lifespan(_: FastAPI):
 def create_app() -> FastAPI:
     app = FastAPI(title="Babelcue", lifespan=lifespan)
     app.include_router(router)
+    policy = _policy("")
+
+    @app.middleware("http")
+    async def protect(request: Request, call_next):
+        response = await call_next(request)
+        response.headers["X-Content-Type-Options"] = "nosniff"
+        response.headers["Referrer-Policy"] = "same-origin"
+        # FastAPI's own pages about the API have scripts from another site.
+        if request.url.path in ("/docs", "/redoc"):
+            response.headers["Content-Security-Policy"] = "frame-ancestors 'none'"
+        else:
+            response.headers["Content-Security-Policy"] = policy
+        return response
 
     @app.get("/healthz")
     def healthz():
@@ -48,6 +79,7 @@ def create_app() -> FastAPI:
     static = Path(get_settings().static_dir)
     if (static / "index.html").is_file():
         index = (static / "index.html").read_text()
+        policy = _policy(index)
         app.mount("/assets", StaticFiles(directory=static / "assets"), name="assets")
 
         # Icons and the manifest, which browsers expect at the root. Listed once at

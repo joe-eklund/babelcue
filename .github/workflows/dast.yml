@@ -1,0 +1,74 @@
+# Tests a throwaway copy of Babelcue from the outside with ZAP: see scripts/dast.sh.
+# Every change gets a look, and once a week the pages and the API are attacked too.
+name: DAST
+on:
+  push:
+    branches: [master]
+  pull_request:
+  schedule:
+    - cron: "17 6 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  zap:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    services:
+      postgres:
+        image: docker.io/library/postgres:18
+        env:
+          POSTGRES_PASSWORD: test
+        ports: ["55432:5432"]
+        options: >-
+          --health-cmd "pg_isready -h 127.0.0.1" --health-interval 5s --health-retries 10
+    env:
+      DATABASE_URL: postgresql://postgres:test@127.0.0.1:55432/postgres
+      URL: http://127.0.0.1:8000
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 2
+      - uses: astral-sh/setup-uv@v10.4.2
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - run: scripts/install_ffmpeg.sh
+      - run: uv sync --frozen
+      - run: npm ci && npm run build
+        working-directory: frontend
+      - name: Start a copy with a few made-up videos
+        run: |
+          export MEDIA_PATHS="$RUNNER_TEMP/media"
+          mkdir "$MEDIA_PATHS"
+          uv run python - "$MEDIA_PATHS" <<'PY'
+          import sys
+          from pathlib import Path
+          from tests.media import Library, Sub
+          library = Library(Path(sys.argv[1]))
+          library.video("Forced (2001).mkv", subs=[Sub(), Sub(events=4, forced=True)])
+          library.video("Full (2001).mkv", subs=[Sub()])
+          PY
+          nohup uv run python -m app.main > "$RUNNER_TEMP/app.log" 2>&1 &
+          nohup uv run python -m app.worker > "$RUNNER_TEMP/worker.log" 2>&1 &
+          for _ in $(seq 60); do
+            curl -sf "$URL/api/overview" | grep -q '"OK_TAGGED":1' && exit 0
+            sleep 1
+          done
+          cat "$RUNNER_TEMP"/*.log; exit 1
+      # A change to the scan itself is tried with the full scan.
+      - name: Scan it
+        run: |
+          mode=quick
+          case "$GITHUB_EVENT_NAME" in
+            schedule | workflow_dispatch) mode=full ;;
+            pull_request) git diff --quiet HEAD^1 -- scripts/dast.sh .zap .github/workflows/dast.yml || mode=full ;;
+          esac
+          scripts/dast.sh "$mode" "$URL" /openapi.json
+      - name: Errors in the app
+        if: always()
+        run: |
+          curl -sf "$URL/healthz"
+          ! grep -A40 "Traceback" "$RUNNER_TEMP"/*.log
