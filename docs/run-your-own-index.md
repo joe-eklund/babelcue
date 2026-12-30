@@ -9,7 +9,7 @@ decide what is in it. You don't need Babelcue for it.
 
 !!! info "What you need"
 
-    - A server with amd64, and Docker with Compose. 1 GB of memory is enough
+    - A server with amd64 or arm64, and Docker with Compose. 1 GB of memory is enough
     - A name that points to the server, such as `index.example.com`
     - Ports 80 and 443 open, unless you [use your own reverse proxy](#behind-your-own-reverse-proxy)
 
