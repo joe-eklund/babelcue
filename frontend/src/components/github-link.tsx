@@ -1,12 +1,14 @@
 import { buttonVariants } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
 
+export const GITHUB = 'https://github.com/joe-eklund/babelcue'
+
 /** Not on phones, where the header has no room for it; the docs link there too.
  * The logo is GitHub's own, from Octicons (MIT). lucide has no brand icons. */
 export function GitHubLink() {
   return (
     <a
-      href="https://github.com/joe-eklund/babelcue" target="_blank" rel="noreferrer"
+      href={GITHUB} target="_blank" rel="noreferrer"
       aria-label="Babelcue on GitHub" title="Babelcue on GitHub"
       className={cn(buttonVariants({ variant: 'ghost', size: 'icon' }), 'max-sm:hidden')}
     >

@@ -43,6 +43,10 @@ class Settings(BaseSettings):
 
     tz: str = ""  # empty: the time zone of each browser
 
+    # Set when the image is built (see Dockerfile), not by users.
+    babelcue_version: str = ""  # such as 2026.12.0, or edge
+    babelcue_revision: str = ""
+
     static_dir: str = "frontend/dist"
     ffprobe_path: str = "ffprobe"
 

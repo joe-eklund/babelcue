@@ -83,6 +83,20 @@ def test_links_to_the_docs(page):
     expect(page.get_by_role("link", name="Babelcue on GitHub")).to_be_visible()
 
 
+@pytest.mark.parametrize("version, shown, name, address", [
+    ("2026.12.0", "2026.12.0", "Release notes", "releases/tag/v2026.12.0"),
+    ("edge", "Latest development version (abc1234)", "What changed", "commits/abc12345"),
+    ("", "Built from source", "Release notes", "releases"),
+])
+def test_version_links_to_its_notes(page, version, shown, name, address):
+    said = {"version": version, "revision": "abc12345"}
+    page.route("**/api/version", lambda r: r.fulfill(json=said))
+    page.goto("/settings")
+    expect(page.get_by_text(shown)).to_be_visible()
+    expect(page.get_by_role("link", name=name)).to_have_attribute(
+        "href", f"https://github.com/joe-eklund/babelcue/{address}")
+
+
 def titles(page):
     return page.locator("tbody tr td:first-child")
 

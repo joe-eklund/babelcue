@@ -189,6 +189,9 @@ def test_scan_health_and_settings(client, data):
     assert client.get("/api/scan").json()["open_jobs"] == {"SCAN": 1}
     assert client.post("/api/files/1/probe").status_code == 202
     assert ":test@" not in client.get("/api/settings").text
+    client.app.dependency_overrides[get_settings] = lambda: Settings(
+        babelcue_version="2026.12.0", babelcue_revision="abc")
+    assert client.get("/api/version").json() == {"version": "2026.12.0", "revision": "abc"}
 
 
 def test_next_scan_is_when_the_worker_starts_it(client, s, make_worker):

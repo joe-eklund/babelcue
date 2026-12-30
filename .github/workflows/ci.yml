@@ -146,6 +146,8 @@ jobs:
         run: |
           docker buildx build . \
             --platform linux/${{ matrix.arch }} \
+            --build-arg VERSION="$VERSION" \
+            --build-arg REVISION="$GITHUB_SHA" \
             --label org.opencontainers.image.title=Babelcue \
             --label org.opencontainers.image.source="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
             --label org.opencontainers.image.version="$VERSION" \

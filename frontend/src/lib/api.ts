@@ -234,6 +234,7 @@ export const useScanChanges = (run: string, attention: boolean, page: number, si
   useGet<ScanChanges>(`/api/changes/${run}?attention=${attention}&page=${page}&page_size=${size}`)
 export const useChangedEpisodes = (run: number, series: ChangedSeries, attention: boolean) =>
   useGet<Change[]>(`/api/changes/${run}/episodes?title_id=${series.title_id}&kind=${series.kind}&attention=${attention}`)
+export const useVersion = () => useGet<{ version: string; revision: string }>('/api/version')
 export const useSettings = () => useGet<Record<string, unknown>>('/api/settings')
 
 export function useTitleFiles(id: number, query: string) {
