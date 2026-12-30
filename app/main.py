@@ -68,6 +68,8 @@ def create_app() -> FastAPI:
             response.headers["Content-Security-Policy"] = "frame-ancestors 'none'"
         else:
             response.headers["Content-Security-Policy"] = policy
+            response.headers["Cross-Origin-Opener-Policy"] = "same-origin"
+            response.headers["Cross-Origin-Embedder-Policy"] = "require-corp"
         return response
 
     @app.exception_handler(DataError)
