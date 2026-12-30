@@ -368,3 +368,9 @@ def test_pause(client, s):
     assert status()["paused"] is False
     assert status()["seconds_left"] is None  # the time in the pause says nothing about the speed
     assert client.put("/api/scan/paused", json={}).status_code == 422
+
+
+def test_values_the_database_cannot_hold_are_refused(client, data):
+    for address in ("/api/files/3390623135928490924", "/api/titles?q=%00",
+                    "/api/changes/1/episodes?title_id=1&kind=%00"):
+        assert client.get(address).status_code == 422, address

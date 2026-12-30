@@ -6,7 +6,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from app.config import get_settings
-from app.main import create_app
+from app.main import _policy, create_app
 
 REPO = Path(__file__).parent.parent
 BRAND = REPO / "docs" / "babelcue-brand"
@@ -35,6 +35,16 @@ def test_root_files_have_their_types(client):
 @pytest.mark.parametrize("path", ["/", "/titles", "/files/1", "/%2e%2e/secret.txt"])
 def test_everything_else_is_the_page(client, path):
     assert client.get(path).text == "<title>page</title>"
+
+
+def test_pages_say_what_browsers_may_load(client):
+    for path in ("/", "/favicon.ico", "/api/none"):
+        headers = client.get(path).headers
+        assert headers["x-content-type-options"] == "nosniff"
+        assert "default-src 'none'; script-src 'self';" in headers["content-security-policy"]
+    assert client.get("/docs").headers["content-security-policy"] == "frame-ancestors 'none'"
+    digest = "ypeBEsobvcr6wjGzmiPcTaeG7/gUfE5yuYB3ha/uSLs="  # of the letter a
+    assert f"'sha256-{digest}'" in _policy("<script>a</script><script src='b'></script>")
 
 
 def test_brand_files_are_exact_copies():
