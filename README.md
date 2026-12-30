@@ -10,6 +10,10 @@
 Babelcue scans a video library, finds files that lack forced subtitles, and shows them in a
 dashboard. It never changes your media: the folder is mounted read-only.
 
+It works with or without [Babelcue Index](https://github.com/joe-eklund/babelcue-index), a separate list of the
+movies and TV episodes that need forced subtitles. The community will share one at index.babelcue.com, and
+anyone can [run their own](https://docs.babelcue.com/run-your-own-index/).
+
 Babelcue does not host, share or download subtitle files.
 
 This is Phase 1: scanning, classification and the dashboard. It does not yet analyze audio or
@@ -34,7 +38,7 @@ Planned features may change.
 | Review page to approve subtitles before they are written | 1.5 | Planned |
 | Sonarr and Radarr import (optional) | 2 | Planned |
 | Spoken languages from TMDB (optional) | 2 | Planned |
-| Hints from a community Google Sheet (optional) | 2 | Planned |
+| Hints from a Babelcue Index, the community's or your own (optional) | 6 | Planned |
 | Finding the outlier episodes in a series | 2 | Planned |
 | Detecting foreign speech in the audio, with optional GPU support | 3 | Planned |
 | Creating forced subtitle files from full text tracks | 4 | Planned |
@@ -72,6 +76,7 @@ Everything else is at **[docs.babelcue.com](https://docs.babelcue.com/)**:
 - [How scans work](https://docs.babelcue.com/scans/)
 - [Results and statuses](https://docs.babelcue.com/results/)
 - [Troubleshooting](https://docs.babelcue.com/troubleshooting/)
+- [Babelcue Index](https://docs.babelcue.com/babelcue-and-index/), and how to run your own
 
 ## Build it yourself
 

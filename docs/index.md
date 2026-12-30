@@ -46,6 +46,12 @@ You run it on your own server.
 
 </div>
 
+## With or without an index
+
+[Babelcue Index](babelcue-and-index.md) is a separate list of the movies and TV episodes that need forced
+subtitles. The community shares one, and you can [run your own](run-your-own-index.md). Babelcue does its work with or
+without an index.
+
 ## What it does not do yet
 
 Babelcue finds the problems, but does not fix them yet. These are planned:
@@ -53,5 +59,6 @@ Babelcue finds the problems, but does not fix them yet. These are planned:
 - [ ] Extracting and writing subtitle files
 - [ ] Checking the audio for foreign speech
 - [ ] Connecting to Sonarr, Radarr and Bazarr
+- [ ] Showing hints from an index
 
 The [README](https://github.com/joe-eklund/babelcue#features) lists what is done and what is planned.

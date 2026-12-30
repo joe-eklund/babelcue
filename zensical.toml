@@ -19,7 +19,11 @@ nav = [
     { "Results and statuses" = "results.md" },
     { "Troubleshooting" = "troubleshooting.md" },
   ] },
-  { "Babelcue and the Index" = "babelcue-and-index.md" },
+  { "Babelcue Index" = [
+    { "What it is" = "babelcue-and-index.md" },
+    { "Run your own" = "run-your-own-index.md" },
+    { "Fill and manage it" = "manage-your-index.md" },
+  ] },
 ]
 
 [project.theme]
