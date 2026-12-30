@@ -12,6 +12,7 @@ from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from sqlalchemy import text
+from sqlalchemy.exc import DataError
 
 from app import db
 from app.api.routes import router
@@ -60,12 +61,19 @@ def create_app() -> FastAPI:
         response = await call_next(request)
         response.headers["X-Content-Type-Options"] = "nosniff"
         response.headers["Referrer-Policy"] = "same-origin"
+        response.headers["Cross-Origin-Resource-Policy"] = "same-origin"
+        response.headers["Permissions-Policy"] = "camera=(), geolocation=(), microphone=()"
         # FastAPI's own pages about the API have scripts from another site.
         if request.url.path in ("/docs", "/redoc"):
             response.headers["Content-Security-Policy"] = "frame-ancestors 'none'"
         else:
             response.headers["Content-Security-Policy"] = policy
         return response
+
+    @app.exception_handler(DataError)
+    async def not_valid(_: Request, __: DataError):
+        """A value that PostgreSQL can't hold, such as a far too large number."""
+        return JSONResponse({"detail": "A value in this request is not valid."}, 422)
 
     @app.get("/healthz")
     def healthz():
