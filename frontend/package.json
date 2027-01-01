@@ -13,11 +13,11 @@
     "@base-ui/react": "^1.10.0",
     "@fontsource-variable/geist": "^5.3.1",
     "@tailwindcss/vite": "^4.3.5",
-    "@tanstack/react-query": "^5.108.9",
-    "@tanstack/react-table": "^9.3.7",
+    "@tanstack/react-query": "^5.109.0",
+    "@tanstack/react-table": "^9.3.8",
     "class-variance-authority": "^0.7.1",
     "cn": "^0.5.2",
-    "lucide-react": "^1.95.0",
+    "lucide-react": "^1.96.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "react-router": "^8.5.5",
@@ -30,8 +30,8 @@
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.3.1",
-    "oxlint": "^1.98.0",
+    "oxlint": "^1.100.0",
     "typescript": "~7.1.2",
-    "vite": "^8.4.5"
+    "vite": "^8.4.6"
   }
 }
