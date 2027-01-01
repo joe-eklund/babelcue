@@ -31,14 +31,16 @@ Open `.env` and set these three:
 | --- | --- |
 | `SITE_URL` | The address of your index, such as `https://index.example.com` |
 | `POSTGRES_PASSWORD` | A new password for the database. Letters and digits only |
-| `CONTACT_EMAIL` | How people reach you. **Everyone can see it** on the website |
+| `CONTACT` | How people reach you: an email address, or a link to a contact page. **Everyone can see it** on the website |
 
-These two are optional:
+These are optional:
 
 | Setting | What it does |
 | --- | --- |
 | `ALLOW_SEARCH_ENGINES` | `true` lets search engines list your index. `false` asks them not to |
-| `FIND_NUMBERS` | `true` looks up IMDb and TMDB numbers at Wikidata. It sends the titles and your `CONTACT_EMAIL` there |
+| `FIND_NUMBERS` | `true` looks up IMDb and TMDB numbers at Wikidata. It sends the titles and your `CONTACT` there |
+| `SOURCE_LINK` | Where the **Source code** link at the bottom of every page goes. Only needed if [you change the code](#good-to-know) |
+| `SHOW_BACKUPS` | `true` shows on the admin page when the [nightly backup](#back-up) last worked |
 
 ## 3. Start it
 
@@ -101,7 +103,7 @@ docker compose exec -T db pg_dump -U index -Fc --exclude-table-data=token index 
 
 Keep a copy of `.env` too, and store both safely. The admin page only knows about
 [the nightly backups to Backblaze](https://github.com/joe-eklund/babelcue-index/tree/main/deploy) that
-index.babelcue.com uses. You can set those up as well.
+index.babelcue.com uses. If you set those up as well, set `SHOW_BACKUPS=true`.
 
 ## Restore
 
@@ -116,7 +118,8 @@ docker compose start app
 ## Good to know
 
 - **Privacy:** the Privacy page says what the software stores. You run the website, so check that it is right for
-  your server too, for example if your proxy keeps a log of visits.
+  your server too, for example if your proxy keeps a log of visits. You can
+  [add your own text](manage-your-index.md#say-whose-index-it-is) to it.
 - **Your own changes:** the code is under the
   [AGPL-3.0](https://github.com/joe-eklund/babelcue-index/blob/main/LICENSE). If you change it and let others use
-  the website, offer them your version of the code.
+  the website, offer them your version of the code: put a link to it in `SOURCE_LINK`.

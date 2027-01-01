@@ -19,6 +19,11 @@ Everything here is on the admin page of [your own index](run-your-own-index.md),
     [Forced Subtitles sheet](https://docs.google.com/spreadsheets/d/1nAMVVnmk3vSaUiuFXcN7D0R69FHIP4tfIkTdThTkXEk),
     which volunteers have kept for years. Your index names it as the source.
 
+## Say whose index it is
+
+Under **About this index**, you can give your index a name and say who runs it. You can also add to the Privacy page,
+such as where your server is and what it logs. All of it is optional.
+
 ## Say what a title needs
 
 Search for a title and open it. While you are signed in, you can **verify** it there: you then decide the answer,
